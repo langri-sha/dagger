@@ -1,5 +1,18 @@
 # dagger
 
+## 2.5.0
+
+### Minor Changes
+
+- 4cd5b62: Install git and CA certificates in the typescript base ahead of the source, with `apt-get` or `apk`, so the typescript, vitest and next modules ship git.
+
+### Patch Changes
+
+- d9da93f: Leave `.git` and `.merge-base` out of the typescript and ci module sources, so a tree checked out again reuses the layers built on it. Git commands in `/src` no longer see a repository.
+- 0f41689: Pin `sort-package-json` in `ci/packages`, which ran at `latest`, so a release no longer changes the check by itself.
+- 2e5e9ea: The projen module no longer installs git and CA certificates on top of the source; the typescript base it builds on provides them.
+- b057a16: Run `ci/packages` on the manifests and lock file alone, so a change to any other file leaves the check cached.
+
 ## 2.4.2
 
 ### Patch Changes
