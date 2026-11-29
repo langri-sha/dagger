@@ -100,6 +100,12 @@ resolve "$scratch/shallow" --always=lint | jq -e "$scoped" >/dev/null
     --merge-sha="$(git rev-parse HEAD)" --head-sha="$(git rev-parse HEAD^2)"
 ) | jq -e "$scoped" >/dev/null
 
+for engine in v1.0.0-beta.28 v1.0.0-beta.30; do
+  sed -i "s/^engineVersion = .*/engineVersion = \"$engine\"/" "$scratch/shallow/scope/dagger-module.toml"
+  resolve "$scratch/shallow" --always=lint | jq -e "$scoped" >/dev/null
+done
+git -C "$scratch/shallow" checkout -q -- scope/dagger-module.toml
+
 resolve "$scratch/shallow" --always=missing | jq -e '
   .args == [] and (.summary | contains("matches missing"))
 ' >/dev/null
