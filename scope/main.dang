@@ -101,7 +101,7 @@ type Scope {
     let main = ws.main
     # The resolver's pinned source can differ from the workspace installation.
     ws.withoutModule("scope").artifacts.filterTypes(["Check"]).pathDefinitions(typeAssertion: true).{{uri}}.map { check =>
-      let match = check.uri.match(`^dag\+check://\?check=([^&]+)$`)
+      let match = check.uri.match(`^dag\+check://(?:\?check=)?([^?&]+)$`)
 
       if (match == null or !match!.captures[0]!.containsMatch(checkName)) {
         raise "Invalid Dagger check name"
