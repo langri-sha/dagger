@@ -1,5 +1,11 @@
 # dagger
 
+## 2.4.2
+
+### Patch Changes
+
+- e4ecde1: Read both Dagger check link forms in the scope module, so it works on Dagger beta.28 and beta.30.
+
 ## 2.4.1
 
 ### Patch Changes
