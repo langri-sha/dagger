@@ -81,6 +81,17 @@ const project = new Project({
       'github>langri-sha/renovate-config',
       'customManagers:dockerfileVersions',
     ],
+    packageRules: [
+      {
+        description:
+          'Move the fixtures with their pinned projen by hand, as their snapshots are generated with it',
+        matchFileNames: [
+          'ci/testdata/projen/**',
+          'projen/testdata/workspace/**',
+        ],
+        enabled: false,
+      },
+    ],
     customManagers: [
       {
         customType: 'regex',
