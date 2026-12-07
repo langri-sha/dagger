@@ -104,7 +104,7 @@ type Zig {
   ]
 
   # renovate: datasource=git-tags depName=https://codeberg.org/ziglang/zig
-  let defaultVersion: String! = "0.15.2"
+  let defaultVersion: String! = "0.17.1"
 
   """
   The Zig release, unpacked. Zig signs its tarballs with a minisign key, which
