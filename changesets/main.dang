@@ -90,7 +90,7 @@ type Changesets {
   let handOver: String! = ".merge-base"
 
   # renovate: datasource=npm depName=corepack
-  let corepackVersion: String! = "0.36.0"
+  let corepackVersion: String! = "0.37.0"
 
   """
   The workspace with its dependencies installed from the lock file.
