@@ -125,7 +125,7 @@ type Typescript {
   let jsiiReflectVersion: String! = "1.143.0"
 
   # renovate: datasource=npm depName=corepack
-  let corepackVersion: String! = "0.36.0"
+  let corepackVersion: String! = "0.37.0"
 
   """
   The workspace with its dependencies installed from the lock file, in `/src`.
