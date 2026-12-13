@@ -5,13 +5,15 @@ needing cloud credentials, and keeps the provider lock file current. It runs the
 Terraform version the root module pins.
 
 Each instance mounts only its root module's directory (`<rootModule>/**`) and
-the paths `include` adds, so a change elsewhere leaves its checks cached. The
-default root, `terraform`, mounts all of `terraform/`. A root that calls shared
-modules, or reads files outside its directory, lists their globs in `include`,
-relative to the workspace root; absolute paths and `..` segments are rejected,
-here and in `rootModule`. A root that reads the whole tree sets
-`include = ["terraform/**"]`; `fmt` checks only the files an instance mounts, so
-that one root covers every file.
+the paths `include` adds, excluding `.terraform/`, `*.tfstate`, `*.tfstate.*`,
+`terraform.tfstate.d/`, `*.tfplan`, `*.tfplan.*`, and `.*.tfstate.lock.info`, so
+a change elsewhere leaves its checks cached and local state or plan files never
+enter containers or caches. The default root, `terraform`, mounts all of
+`terraform/`. A root that calls shared modules, or reads files outside its
+directory, lists their globs in `include`, relative to the workspace root;
+absolute paths and `..` segments are rejected, here and in `rootModule`. A root
+that reads the whole tree sets `include = ["terraform/**"]`; `fmt` checks only
+the files an instance mounts, so that one root covers every file.
 
 ```toml
 [modules.terraform]

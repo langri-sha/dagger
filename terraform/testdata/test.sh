@@ -81,3 +81,21 @@ passes shared-trailing-slash
 
 fixture flat-default-root flat "" terraform
 passes flat-default-root
+
+fixture state-excluded plain
+mkdir -p "$scratch/state-excluded/terraform/web/terraform.tfstate.d/dev"
+printf '{"version": 4}\n' >"$scratch/state-excluded/terraform/web/terraform.tfstate"
+printf '{"version": 4}\n' >"$scratch/state-excluded/terraform/web/terraform.tfstate.backup"
+printf '{"version": 4}\n' >"$scratch/state-excluded/terraform/web/terraform.tfstate.d/dev/terraform.tfstate"
+printf 'fake-plan\n' >"$scratch/state-excluded/terraform/web/out.tfplan"
+printf 'fake-plan\n' >"$scratch/state-excluded/terraform/web/out.tfplan.json"
+printf '{"ID":"lock"}\n' >"$scratch/state-excluded/terraform/web/.terraform.tfstate.lock.info"
+printf '{"ID":"lock"}\n' >"$scratch/state-excluded/terraform/web/.custom.tfstate.lock.info"
+passes state-excluded
+echo "== state-excluded: local state, plan, and lock files stay out of source"
+entries=$(cd "$scratch/state-excluded" && dagger -c 'terraform | source | directory terraform/web | entries')
+if grep -qE 'tfstate|tfplan|lock\.info' <<<"$entries"; then
+  echo "$entries" >&2
+  echo "state, plan, or lock file leaked into mounted source" >&2
+  exit 1
+fi
