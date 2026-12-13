@@ -121,30 +121,43 @@ type Terraform {
   }
 
   """
+  The pinned official Terraform image.
+  """
+  let image: Container! {
+    container.from("hashicorp/terraform:" + version)
+  }
+
+  """
   The source in the Terraform image.
   """
   let base: Container! {
-    container
-      .from("hashicorp/terraform:" + version)
+    image
       .withEnvVariable("TF_IN_AUTOMATION", "1")
       .withDirectory("/src", source)
       .withWorkdir("/src")
   }
 
   """
-  The root module, initialized without a backend. Providers and modules come
-  off the registry; nothing else reaches out. Terraform's plugin cache is not
-  safe for concurrent writers, so the volume is locked, and only root modules
-  sharing a `cacheKey` wait on each other.
+  Mount the per-root locked provider cache volume on `ctr`. Terraform's plugin
+  cache is not safe for concurrent writers, so the volume is locked, and only
+  root modules sharing a `cacheKey` wait on each other.
   """
-  let root: Container! {
-    base
+  let cached(ctr: Container!): Container! {
+    ctr
       .withMountedCache(
         path: "/plugins",
         cache: cacheVolume("terraform-plugins-" + cacheKey),
         sharing: CacheSharingMode.LOCKED,
       )
       .withEnvVariable("TF_PLUGIN_CACHE_DIR", "/plugins")
+  }
+
+  """
+  The root module, initialized without a backend. Providers and modules come
+  off the registry; nothing else reaches out.
+  """
+  let root: Container! {
+    cached(base)
       .withWorkdir("/src/" + rootModule)
       .withExec(["terraform", "init", "-backend=false"])
   }
