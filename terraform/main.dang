@@ -50,7 +50,7 @@ type Terraform {
     self.source = ws.directory(
       "/",
       include: [rootModule + "/**"] + include,
-      exclude: initialized,
+      exclude: excluded,
     )
     self.rootModule = rootModule
     self.include = include
@@ -92,15 +92,22 @@ type Terraform {
   pub lock: Changeset! @generate {
     root
       .directory("/src")
-      .filter(exclude: initialized)
+      .filter(exclude: excluded)
       .changes(source)
   }
 
   """
-  Paths that initializing creates.
+  Paths that local Terraform runs create and that must stay out of sources,
+  caches, and changesets.
   """
-  let initialized: [String!]! = [
+  let excluded: [String!]! = [
     "**/.terraform",
+    "**/*.tfstate",
+    "**/*.tfstate.*",
+    "**/terraform.tfstate.d",
+    "**/*.tfplan",
+    "**/*.tfplan.*",
+    "**/.*.tfstate.lock.info",
   ]
 
   """
