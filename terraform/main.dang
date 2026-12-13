@@ -1,9 +1,12 @@
 """
-Checks for a Terraform root module: formatting, validation, tests and the lock
-file. They stay credential-free, initializing with `-backend=false` against
-mocked providers, so plan and apply remain out of reach. Each instance mounts
-only its root module's directory and the paths `include` adds, so a change
-elsewhere leaves its checks cached.
+Checks and runs a Terraform root module on the version `required_version` pins.
+Formatting, validation, tests and the lock file stay credential-free,
+initializing with `-backend=false` against mocked providers. `plan`, `apply`,
+`output` and `shell` run against the root's backend in an optional
+caller-supplied `env` container carrying any credentials and variables the root
+needs; the module itself holds no credentials. Each instance mounts only its
+root module's directory and the paths `include` adds, so a change elsewhere
+leaves its checks cached.
 """
 type Terraform {
   """
@@ -97,6 +100,131 @@ type Terraform {
   }
 
   """
+  Plan the root module against its backend.
+  """
+  pub plan(
+    """
+    Optional container carrying the credentials, mounted files, and environment
+    variables the root needs. An empty scratch container (using mounts rather
+    than rootfs writes) receives the pinned Terraform image's rootfs; a
+    container with an existing rootfs keeps it and receives the pinned
+    `/usr/local/bin/terraform` binary ahead of its `PATH`.
+    """
+    env: Container,
+    """
+    Resource addresses to pass as `-target`.
+    """
+    targets: [String!]! = [],
+    """
+    Variable overrides in `NAME=value` form, passed as `-var`.
+    """
+    vars: [String!]! = [],
+    """
+    Plan a refresh only.
+    """
+    refreshOnly: Boolean! = false,
+    """
+    Plan a destroy.
+    """
+    destroy: Boolean! = false,
+  ): String! @cache(policy: FunctionCachePolicy.NEVER) {
+    let flags = planFlags(targets, vars, refreshOnly, destroy)
+
+    backend(env, true)
+      .withExec(["terraform", "plan", "-input=false"] + flags)
+      .stdout
+  }
+
+  """
+  Apply the root module in an interactive terminal so Terraform prompts for
+  confirmation directly.
+  """
+  pub apply(
+    """
+    Optional container carrying the credentials, mounted files, and environment
+    variables the root needs. An empty scratch container (using mounts rather
+    than rootfs writes) receives the pinned Terraform image's rootfs; a
+    container with an existing rootfs keeps it and receives the pinned
+    `/usr/local/bin/terraform` binary ahead of its `PATH`.
+    """
+    env: Container,
+    """
+    Resource addresses to pass as `-target`.
+    """
+    targets: [String!]! = [],
+    """
+    Variable overrides in `NAME=value` form, passed as `-var`.
+    """
+    vars: [String!]! = [],
+    """
+    Apply a refresh only.
+    """
+    refreshOnly: Boolean! = false,
+    """
+    Destroy instead of applying.
+    """
+    destroy: Boolean! = false,
+  ): Container! @cache(policy: FunctionCachePolicy.NEVER) {
+    let flags = planFlags(targets, vars, refreshOnly, destroy)
+
+    backend(env, false)
+      .terminal(cmd: ["terraform", "apply"] + flags)
+  }
+
+  """
+  Read outputs from the root module's backend state.
+  """
+  pub output(
+    """
+    Optional container carrying the credentials, mounted files, and environment
+    variables the backend needs. An empty scratch container (using mounts
+    rather than rootfs writes) receives the pinned Terraform image's rootfs; a
+    container with an existing rootfs keeps it and receives the pinned
+    `/usr/local/bin/terraform` binary ahead of its `PATH`.
+    """
+    env: Container,
+    """
+    Output name to print; omit to print all outputs.
+    """
+    name: String! = "",
+    """
+    Print a raw string output (`-raw`). Requires `name`.
+    """
+    raw: Boolean! = false,
+  ): String! @cache(policy: FunctionCachePolicy.NEVER) {
+    if (raw and name == "") {
+      raise "raw requires an output name"
+    }
+    if (name.hasPrefix("-")) {
+      raise `output name "${name}" must not start with "-"`
+    }
+    let none: [String!]! = []
+    let flags = if (raw) { ["-raw"] } else { none }
+    let names = if (name == "") { none } else { ["--", name] }
+
+    backend(env, true)
+      .withExec(["terraform", "output"] + flags + names)
+      .stdout
+  }
+
+  """
+  Open an interactive shell inside the initialized root module, for one-off
+  imports, state moves, pushes, or force-unlocks.
+  """
+  pub shell(
+    """
+    Optional container carrying the credentials, mounted files, and environment
+    variables the root needs. An empty scratch container (using mounts rather
+    than rootfs writes) receives the pinned Terraform image's rootfs; a
+    container with an existing rootfs keeps it and receives the pinned
+    `/usr/local/bin/terraform` binary ahead of its `PATH`.
+    """
+    env: Container,
+  ): Container! @cache(policy: FunctionCachePolicy.NEVER) {
+    backend(env, false).terminal(cmd: ["sh"])
+  }
+
+  """
   Paths that local Terraform runs create and that must stay out of sources,
   caches, and changesets.
   """
@@ -167,5 +295,84 @@ type Terraform {
     cached(base)
       .withWorkdir("/src/" + rootModule)
       .withExec(["terraform", "init", "-backend=false"])
+  }
+
+  let defaultPath: String! = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+  """
+  The root module initialized against its backend inside `env`. When `env` is
+  omitted or is a bare scratch container (using mounts rather than rootfs
+  writes), the pinned Terraform image supplies the rootfs (terraform, git, CA
+  certificates, sh); when `env` already has a rootfs, the pinned terraform
+  binary is copied into `/usr/local/bin/terraform` ahead of `PATH`. `TF_DATA_DIR`
+  stays inside the ephemeral container, and a fresh `RUN_ID` keeps init and
+  live operations out of the layer cache.
+  """
+  let backend(env: Container, automation: Boolean!): Container! {
+    let ctr = if (env == null) {
+      image
+    } else if (env!.rootfs.entries.isEmpty) {
+      let withRootfs = env!.withRootfs(image.rootfs)
+      let existingPath = withRootfs.envVariable("PATH")
+      if (existingPath == null or existingPath! == "") {
+        withRootfs.withEnvVariable("PATH", defaultPath)
+      } else {
+        withRootfs
+      }
+    } else {
+      let existingPath = env!.envVariable("PATH")
+      let path = if (existingPath == null or existingPath! == "") {
+        defaultPath
+      } else {
+        "/usr/local/bin:" + existingPath!
+      }
+      env!
+        .withFile("/usr/local/bin/terraform", image.file("/bin/terraform"))
+        .withEnvVariable("PATH", path)
+    }
+
+    let withMode = if (automation) {
+      ctr.withEnvVariable("TF_IN_AUTOMATION", "1")
+    } else {
+      ctr.withoutEnvVariable("TF_IN_AUTOMATION")
+    }
+
+    cached(withMode)
+      .withoutDirectory("/src")
+      .withoutDirectory("/tmp/tf-data")
+      .withEnvVariable("TF_DATA_DIR", "/tmp/tf-data")
+      .withDirectory("/src", source)
+      .withWorkdir("/src/" + rootModule)
+      .withEnvVariable("RUN_ID", UUID.v4)
+      .withExec(["terraform", "init", "-input=false"])
+  }
+
+  let planFlags(
+    targets: [String!]!,
+    vars: [String!]!,
+    refreshOnly: Boolean!,
+    destroy: Boolean!,
+  ): [String!]! {
+    if (refreshOnly and destroy) {
+      raise "refreshOnly and destroy cannot be combined"
+    }
+    let none: [String!]! = []
+    let targetFlags = targets.reduce(none) { acc, t =>
+      if (t.trimSpace == "") {
+        raise "target must not be empty"
+      }
+      acc + ["-target=" + t]
+    }
+    let varFlags = vars.reduce(none) { acc, v =>
+      let pair = v.split("=", limit: 2)
+      if (pair.length < 2 or pair[0]! == "") {
+        raise `var "${v}" must be in NAME=value form`
+      }
+      acc + ["-var", v]
+    }
+    let refreshFlags = if (refreshOnly) { ["-refresh-only"] } else { none }
+    let destroyFlags = if (destroy) { ["-destroy"] } else { none }
+
+    refreshFlags + destroyFlags + targetFlags + varFlags
   }
 }
