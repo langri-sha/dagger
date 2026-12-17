@@ -81,6 +81,12 @@ mod tests {
             Ok("line-tables-only")
         );
     }
+
+    #[test]
+    fn links_with_mold() {
+        let exe = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        assert!(exe.windows(5).any(|w| w == b"mold "));
+    }
 }
 RS
 passes build-env
