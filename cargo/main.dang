@@ -84,14 +84,13 @@ type Cargo {
   ]
 
   """
-  The workspace on the toolchain it names, with only the shared registry cache
-  mounted. `fmt` and `lock` do not compile, so they never touch a target cache.
+  The toolchain `rust-toolchain.toml` names, before the workspace source is
+  copied in so changing source files keeps this layer cached.
 
   rustup refuses to run from any `CARGO_HOME` but the image's, so the toolchain
-  goes in before `CARGO_HOME` moves to its cache — from the toolchain file
-  alone, so that changing the rest of the source keeps it.
+  goes in before `CARGO_HOME` moves to its cache.
   """
-  let base: Container! {
+  let toolchain: Container! {
     container
       .from(baseImageAddress)
       .withFile("/src/rust-toolchain.toml", source.file("rust-toolchain.toml"))
@@ -99,7 +98,32 @@ type Cargo {
       .withExec(["rustup", "toolchain", "install", "--no-self-update"])
       .withMountedCache("/cargo", cacheVolume("cargo-home"))
       .withEnvVariable("CARGO_HOME", "/cargo")
-      .withDirectory("/src", source)
+  }
+
+  """
+  The workspace on the toolchain it names, with only the shared registry cache
+  mounted. `fmt` and `lock` do not compile, so they never touch a target cache
+  or linker.
+  """
+  let base: Container! {
+    toolchain.withDirectory("/src", source)
+  }
+
+  """
+  The toolchain with `mold` installed for faster, lower-memory linking of test
+  binaries, layered ahead of the workspace source.
+  """
+  let builder: Container! {
+    toolchain
+      .withEnvVariable("DEBIAN_FRONTEND", "noninteractive")
+      .withExec([
+        "sh", "-eu", "-c",
+        "apt-get update && apt-get install -y --no-install-recommends mold && rm -rf /var/lib/apt/lists/*",
+      ])
+      .withEnvVariable("CARGO_INCREMENTAL", "0")
+      .withEnvVariable("CARGO_PROFILE_DEV_DEBUG", "line-tables-only")
+      .withEnvVariable("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS", "-C link-arg=-fuse-ld=mold")
+      .withEnvVariable("CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS", "-C link-arg=-fuse-ld=mold")
   }
 
   """
@@ -110,10 +134,9 @@ type Cargo {
   keeping file and line numbers in backtraces.
   """
   let build(check: String!): Container! {
-    base
+    builder
       .withMountedCache("/target", cacheVolume("cargo-target-" + cacheKey + "-" + check))
       .withEnvVariable("CARGO_TARGET_DIR", "/target")
-      .withEnvVariable("CARGO_INCREMENTAL", "0")
-      .withEnvVariable("CARGO_PROFILE_DEV_DEBUG", "line-tables-only")
+      .withDirectory("/src", source)
   }
 }
