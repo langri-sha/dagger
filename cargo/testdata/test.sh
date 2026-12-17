@@ -12,7 +12,7 @@ fixture() {
   mkdir -p "$dir/modules/cargo"
   cp -r "$here/workspace/." "$dir/"
   git -C "$dir" init --quiet
-  cp "$module/main.dang" "$module/dagger-module.toml" "$dir/modules/cargo/"
+  cp "$module/main.dang" "$module/fetch-sccache.sh" "$module/dagger-module.toml" "$dir/modules/cargo/"
   cat >"$dir/dagger.toml" <<TOML
 [modules.cargo]
 source = "modules/cargo"
@@ -86,6 +86,22 @@ mod tests {
     fn links_with_mold() {
         let exe = std::fs::read(std::env::current_exe().unwrap()).unwrap();
         assert!(exe.windows(5).any(|w| w == b"mold "));
+    }
+
+    #[test]
+    fn compiles_through_sccache() {
+        assert_eq!(
+            std::env::var("RUSTC_WRAPPER").as_deref(),
+            Ok("/opt/sccache/sccache")
+        );
+        let out = std::process::Command::new("/opt/sccache/sccache")
+            .arg("--show-stats")
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        let stats = String::from_utf8(out.stdout).unwrap();
+        assert!(stats.contains("Compile requests"), "{stats}");
+        assert!(!stats.contains("Compile requests                      0"));
     }
 }
 RS

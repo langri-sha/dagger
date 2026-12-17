@@ -83,6 +83,24 @@ type Cargo {
     "**/node_modules",
   ]
 
+  # renovate: datasource=github-releases depName=mozilla/sccache
+  let sccacheVersion: String! = "v0.21.0"
+
+  """
+  Pinned static `sccache` binary, fetched once and verified against its
+  release SHA-256 checksum.
+  """
+  let sccache: Directory! {
+    container
+      # renovate: datasource=docker
+      .from("alpine:3")
+      .withExec(["apk", "add", "--no-cache", "curl"])
+      .withEnvVariable("SCCACHE_VERSION", sccacheVersion)
+      .withFile("/fetch-sccache.sh", currentModule.source.file("fetch-sccache.sh"))
+      .withExec(["sh", "/fetch-sccache.sh"])
+      .directory("/opt/sccache")
+  }
+
   """
   The toolchain `rust-toolchain.toml` names, before the workspace source is
   copied in so changing source files keeps this layer cached.
@@ -110,8 +128,9 @@ type Cargo {
   }
 
   """
-  The toolchain with `mold` installed for faster, lower-memory linking of test
-  binaries, layered ahead of the workspace source.
+  The toolchain with `mold` and `sccache` wired ahead of the workspace source:
+  `mold` speeds up linking test binaries, and `sccache` shares compiled crates
+  across workspaces and worktrees without locking a shared target directory.
   """
   let builder: Container! {
     toolchain
@@ -120,6 +139,10 @@ type Cargo {
         "sh", "-eu", "-c",
         "apt-get update && apt-get install -y --no-install-recommends mold && rm -rf /var/lib/apt/lists/*",
       ])
+      .withDirectory("/opt/sccache", sccache)
+      .withMountedCache("/sccache", cacheVolume("cargo-sccache"))
+      .withEnvVariable("RUSTC_WRAPPER", "/opt/sccache/sccache")
+      .withEnvVariable("SCCACHE_DIR", "/sccache")
       .withEnvVariable("CARGO_INCREMENTAL", "0")
       .withEnvVariable("CARGO_PROFILE_DEV_DEBUG", "line-tables-only")
       .withEnvVariable("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS", "-C link-arg=-fuse-ld=mold")
