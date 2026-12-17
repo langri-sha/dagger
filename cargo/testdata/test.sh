@@ -61,3 +61,6 @@ fixture failing-test
 sed -i 's/assert_eq!(add(2, 2), 4);/assert_eq!(add(2, 2), 5);/' \
   "$scratch/failing-test/crates/sample/src/lib.rs"
 fails_with failing-test "left: 4"
+
+fixture cache-key 'cacheKey = "sample"'
+passes cache-key

@@ -9,6 +9,7 @@ source = "github.com/langri-sha/dagger/cargo@v1.0.0"
 
 [modules.cargo.settings]
 baseImageAddress = "rust:1-slim" # default
+cacheKey = "" # default: workspace address
 ```
 
 [cargo]: https://doc.rust-lang.org/cargo/
