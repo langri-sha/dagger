@@ -105,10 +105,15 @@ type Cargo {
   """
   A build container with its own target cache volume per check, so `clippy` and
   `test` run in parallel without waiting on each other's Cargo directory lock.
+  Incremental compilation is disabled so one-shot checks do not bloat the cache
+  volume, and dev debuginfo is trimmed to line tables to cut linker memory while
+  keeping file and line numbers in backtraces.
   """
   let build(check: String!): Container! {
     base
       .withMountedCache("/target", cacheVolume("cargo-target-" + cacheKey + "-" + check))
       .withEnvVariable("CARGO_TARGET_DIR", "/target")
+      .withEnvVariable("CARGO_INCREMENTAL", "0")
+      .withEnvVariable("CARGO_PROFILE_DEV_DEBUG", "line-tables-only")
   }
 }
