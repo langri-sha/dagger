@@ -64,3 +64,23 @@ fails_with failing-test "left: 4"
 
 fixture cache-key 'cacheKey = "sample"'
 passes cache-key
+
+fixture build-env
+cat >"$scratch/build-env/crates/sample/src/lib.rs" <<'RS'
+pub fn add(a: i32, b: i32) -> i32 {
+    a + b
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn configures_build_env() {
+        assert_eq!(std::env::var("CARGO_INCREMENTAL").as_deref(), Ok("0"));
+        assert_eq!(
+            std::env::var("CARGO_PROFILE_DEV_DEBUG").as_deref(),
+            Ok("line-tables-only")
+        );
+    }
+}
+RS
+passes build-env
