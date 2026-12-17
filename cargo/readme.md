@@ -3,6 +3,10 @@
 Checks a [Cargo] workspace — formatting, [Clippy] with warnings as errors, and
 tests — and keeps `Cargo.lock` in step with the manifests.
 
+`clippy` and `test` use separate target cache volumes keyed by `cacheKey` (so
+they run in parallel without waiting on Cargo's lock), link with [mold], and
+share compiled crates across workspaces through [sccache].
+
 ```toml
 [modules.cargo]
 source = "github.com/langri-sha/dagger/cargo@v1.0.0"
@@ -14,3 +18,5 @@ cacheKey = "" # default: workspace address
 
 [cargo]: https://doc.rust-lang.org/cargo/
 [clippy]: https://doc.rust-lang.org/clippy/
+[mold]: https://github.com/rui314/mold
+[sccache]: https://github.com/mozilla/sccache
