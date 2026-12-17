@@ -13,13 +13,21 @@ type Cargo {
   """
   pub baseImageAddress: String!
 
+  """
+  Names the target cache volumes. Projects that share a key share, and keep
+  growing, the same target caches, so the default is the workspace's address.
+  """
+  pub cacheKey: String!
+
   new(
     ws: Workspace!,
     # renovate: datasource=docker
     baseImageAddress: String! = "rust:1-slim",
+    cacheKey: String! = "",
   ) {
     self.source = ws.directory("/", exclude: built)
     self.baseImageAddress = baseImageAddress
+    self.cacheKey = if (cacheKey == "") { ws.address } else { cacheKey }
     self
   }
 
@@ -36,7 +44,7 @@ type Cargo {
   Lint every target with Clippy, denying its warnings.
   """
   pub clippy: Void @check {
-    base
+    build("clippy")
       .withExec([
         "cargo", "clippy", "--locked", "--all-targets",
         "--", "--deny", "warnings",
@@ -50,7 +58,7 @@ type Cargo {
   Run the tests.
   """
   pub test: Void @check {
-    base.withExec(["cargo", "test", "--locked"]).sync
+    build("test").withExec(["cargo", "test", "--locked"]).sync
 
     null
   }
@@ -76,9 +84,8 @@ type Cargo {
   ]
 
   """
-  The workspace on the toolchain it names. The registry and the build output
-  live in caches, which Cargo locks for itself while the checks run side by
-  side.
+  The workspace on the toolchain it names, with only the shared registry cache
+  mounted. `fmt` and `lock` do not compile, so they never touch a target cache.
 
   rustup refuses to run from any `CARGO_HOME` but the image's, so the toolchain
   goes in before `CARGO_HOME` moves to its cache — from the toolchain file
@@ -92,8 +99,16 @@ type Cargo {
       .withExec(["rustup", "toolchain", "install", "--no-self-update"])
       .withMountedCache("/cargo", cacheVolume("cargo-home"))
       .withEnvVariable("CARGO_HOME", "/cargo")
-      .withMountedCache("/target", cacheVolume("cargo-target"))
-      .withEnvVariable("CARGO_TARGET_DIR", "/target")
       .withDirectory("/src", source)
+  }
+
+  """
+  A build container with its own target cache volume per check, so `clippy` and
+  `test` run in parallel without waiting on each other's Cargo directory lock.
+  """
+  let build(check: String!): Container! {
+    base
+      .withMountedCache("/target", cacheVolume("cargo-target-" + cacheKey + "-" + check))
+      .withEnvVariable("CARGO_TARGET_DIR", "/target")
   }
 }
