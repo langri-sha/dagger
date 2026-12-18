@@ -1,5 +1,11 @@
 # dagger
 
+## 2.7.0
+
+### Minor Changes
+
+- be982fc: Speed up `cargo` module checks with per-workspace, per-check target cache volumes (`cacheKey`), `CARGO_INCREMENTAL=0`, line-table dev debuginfo, the `mold` linker, and cross-workspace crate caching through `sccache`.
+
 ## 2.6.0
 
 ### Minor Changes
