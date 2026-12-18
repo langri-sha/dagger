@@ -265,6 +265,51 @@ type Terraform {
   }
 
   """
+  Apply a plan file `planOut` made, without a terminal or a prompt, once its
+  sha256 matches the one given, checked again against the bytes Terraform
+  applies. Terraform applies exactly that plan or fails, and the `env` needs
+  `sh` and `sha256sum` for that check.
+  """
+  pub applyPlan(
+    """
+    Optional container carrying the credentials, mounted files, and environment
+    variables the root needs. An empty scratch container (using mounts rather
+    than rootfs writes) receives the pinned Terraform image's rootfs; a
+    container with an existing rootfs keeps it and receives the pinned
+    `/usr/local/bin/terraform` binary ahead of its `PATH`.
+    """
+    env: Container,
+    """
+    The plan file, as a secret such as `file://plan/plan.tfplan`, which keeps it
+    out of the call's arguments and logs.
+    """
+    plan: Secret!,
+    """
+    The lowercase hex sha256 that was approved with the summary. Never read it
+    back from the directory `planOut` exported, which a later plan overwrites.
+    """
+    sha256: String!,
+  ): String! @cache(policy: FunctionCachePolicy.NEVER) {
+    let want = wantedSha(sha256)
+    let actual = planSha(plan)
+
+    if (actual != want) {
+      raise "plan sha256 " + actual + " does not match the expected " + want + "; nothing was applied"
+    }
+
+    backend(env, true)
+      .withMountedSecret(planPath, plan)
+      .withExec([
+        "sh",
+        "-c",
+        `printf '%s  %s\n' "$1" "$0" | sha256sum -c - >/dev/null || { echo "plan sha256 changed after the check; nothing was applied" >&2; exit 1; }; exec terraform apply -input=false -no-color "$0"`,
+        planPath,
+        want,
+      ])
+      .stdout
+  }
+
+  """
   Read outputs from the root module's backend state.
   """
   pub output(
