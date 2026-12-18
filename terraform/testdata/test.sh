@@ -12,7 +12,7 @@ fixture() {
   mkdir -p "$dir/modules/terraform"
   cp -r "$here/$workspace/." "$dir/"
   git -C "$dir" init --quiet
-  cp "$module/main.dang" "$module/dagger-module.toml" "$module/Dockerfile" "$dir/modules/terraform/"
+  cp "$module/main.dang" "$module/dagger-module.toml" "$module/Dockerfile" "$module/summary.jq" "$dir/modules/terraform/"
   cat >"$dir/dagger.toml" <<TOML
 [modules.terraform]
 source = "modules/terraform"
@@ -247,3 +247,127 @@ out=$(cd "$scratch/env-run" && dagger -c 'terraform | output --env $(env | seede
   echo "expected raw output 'Hello, seeded', got: $out" >&2
   exit 1
 }
+
+summarizes() {
+  local name=$1 expected=$2 out
+  echo "== summary: $name"
+  out=$(jq -s -r -f "$module/summary.jq" "$here/summary/$name")
+  [ "$out" = "$expected" ] || {
+    echo "$out" >&2
+    echo "unexpected summary" >&2
+    return 1
+  }
+}
+
+refuses_to_summarize() {
+  local name=$1
+  echo "== summary: $name is refused"
+  if jq -s -r -f "$module/summary.jq" "$here/summary/$name" >/dev/null 2>&1; then
+    echo "expected failure" >&2
+    return 1
+  fi
+}
+
+summarizes no-changes.json 'counts: create=0 update=0 delete=0 replace=0 replace-create-first=0 read=0 drift=0 import=0 forget=0 move=0 output=0 unknown=0'
+summarizes drift.json 'counts: create=0 update=0 delete=0 replace=0 replace-create-first=0 read=0 drift=3 import=0 forget=0 move=0 output=0 unknown=0
+drift:
+  drift terraform_data.drifted [input]
+  drift terraform_data.gone (delete)
+  drift terraform_data.sensitivity (no attribute change)'
+summarizes reads.json 'counts: create=0 update=0 delete=1 replace=0 replace-create-first=1 read=1 drift=0 import=0 forget=0 move=0 output=0 unknown=1
+delete:
+  delete terraform_data.old (deposed 0123abcd) (delete_because_no_resource_config)
+replace-create-first:
+  replace-create-first terraform_data.cbd (replace_because_cannot_update)
+read:
+  read data.terraform_remote_state.deferred
+unknown:
+  unknown terraform_data.odd (forget+create)'
+summarizes sensitivity-update.json 'counts: create=0 update=1 delete=0 replace=1 replace-create-first=0 read=0 drift=0 import=0 forget=0 move=0 output=0 unknown=0
+update:
+  update terraform_data.same (no attribute change)
+replace:
+  replace terraform_data.forced (replace_because_cannot_update by input,triggers_replace)'
+refuses_to_summarize empty.json
+refuses_to_summarize numeric-format.json
+refuses_to_summarize unknown-format.json
+refuses_to_summarize actions.json
+refuses_to_summarize no-document.json
+refuses_to_summarize two-documents.jsonl
+refuses_to_summarize applyable-without-changes.json
+refuses_to_summarize no-planned-values.json
+
+fixture saved-plan saved
+mkdir -p "$scratch/saved-plan/modules/env"
+sed 's/^name = .*/name = "env"/' "$module/dagger-module.toml" >"$scratch/saved-plan/modules/env/dagger-module.toml"
+cat >"$scratch/saved-plan/modules/env/main.dang" <<'DANG'
+type Env {
+  pub writableState(state: File!): Container! {
+    container.withMountedFile("/run/state/terraform.tfstate", state)
+  }
+
+  pub readOnlyState(state: Secret!): Container! {
+    container.withMountedSecret("/run/state/terraform.tfstate", state, mode: 256)
+  }
+}
+DANG
+cat >>"$scratch/saved-plan/dagger.toml" <<'TOML'
+
+[modules.env]
+source = "modules/env"
+TOML
+
+values="created-value-5678 after-value-9012 before-value-3456 token-value-1234 kept-value-1111 kept-value-2222 moved-value-3333 removed-value-4444"
+
+echo "== saved-plan: plan prints values, so the log check below can fail"
+# shellcheck disable=SC2016
+log=$(cd "$scratch/saved-plan" && dagger --progress=plain -c 'terraform | plan --env $(env | writable-state --state seeded.json)' 2>&1)
+grep -qF 'created-value-5678' <<<"$log" || {
+  echo "$log" >&2
+  echo "plan log lacks a value the log check looks for" >&2
+  exit 1
+}
+
+echo "== saved-plan: planOut writes the plan, its sha256 and a summary without values"
+# shellcheck disable=SC2016
+log=$(cd "$scratch/saved-plan" && dagger --progress=plain -c 'terraform | plan-out --env $(env | writable-state --state seeded.json) | export plan' 2>&1)
+for value in $values; do
+  if grep -qF "$value" <<<"$log" || grep -qF "$value" "$scratch/saved-plan/plan/summary.txt"; then
+    echo "$log" >&2
+    echo "value leaked: $value" >&2
+    exit 1
+  fi
+done
+expected_summary=$(
+  cat <<'SUMMARY'
+counts: create=2 update=1 delete=1 replace=1 replace-create-first=1 read=0 drift=0 import=0 forget=0 move=1 output=2 unknown=0
+create:
+  create terraform_data.created
+  create terraform_data.sensitive
+update:
+  update terraform_data.updated [input,output]
+delete:
+  delete terraform_data.removed (delete_because_no_resource_config)
+replace:
+  replace terraform_data.replaced (replace_because_cannot_update by triggers_replace)
+replace-create-first:
+  replace-create-first terraform_data.replaced_first (replace_because_cannot_update by triggers_replace)
+move:
+  move terraform_data.new_name <- terraform_data.old_name
+output:
+  output create created_input
+  output create token
+SUMMARY
+)
+[ "$(cat "$scratch/saved-plan/plan/summary.txt")" = "$expected_summary" ] || {
+  cat "$scratch/saved-plan/plan/summary.txt" >&2
+  echo "unexpected summary" >&2
+  exit 1
+}
+[ "$(cat "$scratch/saved-plan/plan/sha256")" = "$(sha256sum "$scratch/saved-plan/plan/plan.tfplan" | cut -d' ' -f1)" ] || {
+  echo "sha256 does not match the plan file" >&2
+  exit 1
+}
+
+# shellcheck disable=SC2016
+run_fails_with saved-plan "planOut cannot plan a state it cannot lock" 'terraform | plan-out --env $(env | read-only-state --state file://seeded.json)' 'Error acquiring the state lock'

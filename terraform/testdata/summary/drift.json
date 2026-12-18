@@ -1,0 +1,48 @@
+{
+  "format_version": "1.2",
+  "planned_values": {},
+  "resource_drift": [
+    {
+      "address": "terraform_data.drifted",
+      "change": {
+        "actions": ["update"],
+        "before": {
+          "input": "old-secret-1"
+        },
+        "after": {
+          "input": "new-secret-2"
+        }
+      }
+    },
+    {
+      "address": "terraform_data.sensitivity",
+      "change": {
+        "actions": ["update"],
+        "before": {
+          "input": "a"
+        },
+        "after": {
+          "input": "a"
+        }
+      }
+    },
+    {
+      "address": "terraform_data.gone",
+      "change": {
+        "actions": ["delete"],
+        "before": {
+          "input": "gone-secret-3"
+        },
+        "after": null
+      }
+    },
+    {
+      "address": "terraform_data.same",
+      "change": {
+        "actions": ["no-op"],
+        "before": {},
+        "after": {}
+      }
+    }
+  ]
+}

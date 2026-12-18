@@ -1,0 +1,24 @@
+{
+  "format_version": "1.2",
+  "planned_values": {},
+  "resource_changes": [
+    {
+      "address": "terraform_data.same",
+      "change": {
+        "actions": ["update"],
+        "before": { "input": "a" },
+        "after": { "input": "a" }
+      }
+    },
+    {
+      "address": "terraform_data.forced",
+      "action_reason": "replace_because_cannot_update",
+      "change": {
+        "actions": ["delete", "create"],
+        "before": { "input": "a" },
+        "after": { "input": "b" },
+        "replace_paths": [["triggers_replace"], ["input", 0]]
+      }
+    }
+  ]
+}

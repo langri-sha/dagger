@@ -61,7 +61,7 @@ next/testdata/test.sh        # build a fixture Next.js app with the next module;
 nginx/testdata/test.sh       # check a fixture nginx image with the nginx module; needs `dagger`
 projen/testdata/test.sh      # synthesize a fixture projen project with the projen module; needs `dagger`
 scope/testdata/test.sh       # resolve scope from fixture rules; needs `dagger` and `jq`
-terraform/testdata/test.sh   # check a fixture Terraform root with the terraform module; needs `dagger`
+terraform/testdata/test.sh   # check fixture Terraform roots, and plan and apply saved plans, with the terraform module; needs `dagger` and `jq`
 typescript/testdata/test.sh  # install a fixture workspace in layers and run its prepublishOnly scripts with the typescript module; needs `dagger`
 vitest/testdata/test.sh      # run fixture Vitest suites with the vitest module; needs `dagger`
 zig/testdata/test.sh         # build and test fixture Zig projects with the zig module; needs `dagger`
