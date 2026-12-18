@@ -42,25 +42,24 @@ fails_with() {
   }
 }
 
-fixture passing
-passes passing
+fixture warm
+passes warm
+lib=$scratch/warm/crates/sample/src/lib.rs
+sed -i 's/assert_eq!(add(2, 2), 4);/assert_eq!(add(2, 2), 5);/' "$lib"
+touch -t 200101010000 "$lib"
+fails_with warm "left: 4"
 
-fixture unformatted
-printf 'pub fn add(a:i32,b:i32)->i32{a+b}\n' >"$scratch/unformatted/crates/sample/src/lib.rs"
-fails_with unformatted "Diff in"
-
-fixture clippy-warning
-cat >"$scratch/clippy-warning/crates/sample/src/lib.rs" <<'RS'
+cat >"$lib" <<'RS'
 pub fn add(a: i32, b: i32) -> i32 {
     return a + b;
 }
 RS
-fails_with clippy-warning "needless_return"
+touch -t 200101010000 "$lib"
+fails_with warm "needless_return"
 
-fixture failing-test
-sed -i 's/assert_eq!(add(2, 2), 4);/assert_eq!(add(2, 2), 5);/' \
-  "$scratch/failing-test/crates/sample/src/lib.rs"
-fails_with failing-test "left: 4"
+fixture unformatted
+printf 'pub fn add(a:i32,b:i32)->i32{a+b}\n' >"$scratch/unformatted/crates/sample/src/lib.rs"
+fails_with unformatted "Diff in"
 
 fixture cache-key 'cacheKey = "sample"'
 passes cache-key

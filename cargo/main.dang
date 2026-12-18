@@ -44,12 +44,7 @@ type Cargo {
   Lint every target with Clippy, denying its warnings.
   """
   pub clippy: Void @check {
-    build("clippy")
-      .withExec([
-        "cargo", "clippy", "--locked", "--all-targets",
-        "--", "--deny", "warnings",
-      ])
-      .sync
+    build("clippy", ["--locked", "--all-targets", "--", "--deny", "warnings"]).sync
 
     null
   }
@@ -58,7 +53,7 @@ type Cargo {
   Run the tests.
   """
   pub test: Void @check {
-    build("test").withExec(["cargo", "test", "--locked"]).sync
+    build("test", ["--locked"]).sync
 
     null
   }
@@ -156,10 +151,16 @@ type Cargo {
   volume, and dev debuginfo is trimmed to line tables to cut linker memory while
   keeping file and line numbers in backtraces.
   """
-  let build(check: String!): Container! {
+  let build(check: String!, args: [String!]!): Container! {
     builder
       .withMountedCache("/target", cacheVolume("cargo-target-" + cacheKey + "-" + check))
       .withEnvVariable("CARGO_TARGET_DIR", "/target")
       .withDirectory("/src", source)
+      # Cargo trusts mtimes. A checkout can predate the cached binaries, so
+      # refresh workspace inputs in the same exec as Cargo on each cache miss.
+      .withExec([
+        "sh", "-ec", "find . -type f -exec touch -m {} +; exec cargo \"$@\"",
+        "cargo", check,
+      ] + args)
   }
 }
