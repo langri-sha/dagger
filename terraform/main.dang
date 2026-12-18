@@ -172,6 +172,62 @@ type Terraform {
   }
 
   """
+  Plan the root module against its backend into a directory holding the plan
+  file for `applyPlan` (`plan.tfplan`), its sha256 (`sha256`), and a summary of
+  the plan that carries no values (`summary.txt`): a line of counts per action,
+  then one `<action> <address>` line per change, with the attribute names an
+  update changes. The plan locks the state while it runs and prints nothing but
+  errors. The plan file holds every value the plan knows, sensitive ones
+  included, so export it only to a git-ignored directory and delete it after
+  the apply. `vars` land in the command line, which Dagger's logs and errors
+  show: pass secrets as `TF_VAR_*` variables in `env` instead. The summary runs
+  jq in `env`, which needs `sh`.
+  """
+  pub planOut(
+    """
+    Optional container carrying the credentials, mounted files, and environment
+    variables the root needs. An empty scratch container (using mounts rather
+    than rootfs writes) receives the pinned Terraform image's rootfs; a
+    container with an existing rootfs keeps it and receives the pinned
+    `/usr/local/bin/terraform` binary ahead of its `PATH`.
+    """
+    env: Container,
+    """
+    Resource addresses to pass as `-target`.
+    """
+    targets: [String!]! = [],
+    """
+    Variable overrides in `NAME=value` form, passed as `-var`.
+    """
+    vars: [String!]! = [],
+    """
+    Plan a refresh only.
+    """
+    refreshOnly: Boolean! = false,
+    """
+    Plan a destroy.
+    """
+    destroy: Boolean! = false,
+  ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
+    let flags = planFlags(targets, vars, refreshOnly, destroy)
+    let planned = backend(env, true)
+      .withExec(
+        ["sh", "-c", `terraform plan -input=false -out="$0" "$@" >/dev/null`, planPath] + flags,
+      )
+    let digest = image
+      .withFile(planPath, planned.file(planPath))
+      .withExec(["sha256sum", planPath])
+      .stdout
+      .split(" ")[0]!
+    let summary = planSummary(planned, "").split("\n", limit: 2)[1]!
+
+    directory
+      .withFile("plan.tfplan", planned.file(planPath))
+      .withNewFile("sha256", digest + "\n")
+      .withNewFile("summary.txt", summary)
+  }
+
+  """
   Read outputs from the root module's backend state.
   """
   pub output(
@@ -295,6 +351,49 @@ type Terraform {
     cached(base)
       .withWorkdir("/src/" + rootModule)
       .withExec(["terraform", "init", "-backend=false"])
+  }
+
+  """
+  Where plans live in the containers.
+  """
+  let planPath: String! = "/tmp/plan.tfplan"
+
+  """
+  The jq image, from this module's `Dockerfile`, where Renovate updates it.
+  """
+  let jqImage: Container! {
+    currentModule.source
+      .filter(include: ["Dockerfile"])
+      .dockerBuild
+  }
+
+  """
+  A `sha256: <hex>` line for the plan at `planPath` in `ctr`, then its summary.
+  Terraform pipes the plan's JSON to jq, so it never lands in a snapshot, and
+  jq's own errors, which can echo values, go nowhere. With `want`, the same exec
+  first checks the plan against it, on the bytes it goes on to summarize.
+  """
+  let planSummary(ctr: Container!, want: String!): String! {
+    let ready = ctr.sync
+    let out = ready
+      .withFile("/usr/local/bin/jq", jqImage.file("/jq"), permissions: 493)
+      .withFile("/tmp/summary.jq", currentModule.source.file("summary.jq"))
+      .withExec([
+        "sh",
+        "-c",
+        `if [ -n "$1" ]; then printf '%s  %s\n' "$1" "$0" | sha256sum -c - >/dev/null || { echo "plan sha256 changed after the check; nothing was summarized" >&2; exit 1; }; fi; sha256sum "$0" | { read -r digest _; echo "sha256: $digest"; }; terraform show -no-color -json "$0" | /usr/local/bin/jq -s -r -f /tmp/summary.jq 2>/dev/null`,
+        planPath,
+        want,
+      ])
+      .stdout rescue {
+      err: Error! => raise "the plan summary failed, so nothing was returned"
+    }
+    let parts = out.split("\n", limit: 2)
+    if (parts.length < 2 or !parts[1]!.hasPrefix("counts: ")) {
+      raise "the plan summary is empty, so nothing was returned"
+    }
+
+    out
   }
 
   let defaultPath: String! = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
