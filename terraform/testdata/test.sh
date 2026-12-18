@@ -12,7 +12,7 @@ fixture() {
   mkdir -p "$dir/modules/terraform"
   cp -r "$here/$workspace/." "$dir/"
   git -C "$dir" init --quiet
-  cp "$module/main.dang" "$module/dagger-module.toml" "$dir/modules/terraform/"
+  cp "$module/main.dang" "$module/dagger-module.toml" "$module/Dockerfile" "$dir/modules/terraform/"
   cat >"$dir/dagger.toml" <<TOML
 [modules.terraform]
 source = "modules/terraform"
