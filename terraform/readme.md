@@ -5,10 +5,10 @@ pins.
 
 - **Checks (`fmt`, `validate`, `test`) and `lock`** stay credential-free,
   initializing with `-backend=false` against mocked providers.
-- **Live runs (`plan`, `apply`, `output`, `shell`)** initialize against the
-  root's backend inside an optional caller-supplied `env` container that carries
-  only the credentials, mounted files, and variables the root needs. The module
-  itself holds no credentials.
+- **Live runs (`plan`, `planOut`, `apply`, `applyPlan`, `output`, `shell`)**
+  initialize against the root's backend inside an optional caller-supplied `env`
+  container that carries only the credentials, mounted files, and variables the
+  root needs. The module itself holds no credentials.
 
 Each instance mounts only its root module's directory (`<rootModule>/**`) and
 the paths `include` adds, excluding `.terraform/`, `*.tfstate`, `*.tfstate.*`,
@@ -50,5 +50,52 @@ dagger -c 'terraform | apply --env $(env-module | build) --targets null_resource
 dagger -c 'terraform | output --env $(env-module | build) --name endpoint --raw'
 dagger -c 'terraform | shell --env $(env-module | build)'
 ```
+
+## Background plan and apply
+
+`apply` needs a terminal. For an agent with none, `planOut` and `applyPlan`
+split it into a plan to review and an apply of exactly that plan:
+
+```sh
+dagger -c 'terraform | plan-out --env $(env-module | build) | export plan'
+cat plan/summary.txt plan/sha256
+dagger -c 'terraform | summarize --env $(env-module | build) --plan file://plan/plan.tfplan --sha256 <the sha256 you approved>'
+dagger -c 'terraform | apply-plan --env $(env-module | build) --plan file://plan/plan.tfplan --sha256 <the sha256 you approved>'
+rm -r plan
+dagger -c 'terraform | plan-out --env $(env-module | build) | file summary.txt | contents'
+```
+
+1. `planOut` takes the same `--targets`, `--vars`, `--refresh-only` and
+   `--destroy` as `plan`, and runs `terraform plan -out` with the state lock. It
+   returns a directory: `plan.tfplan`, its `sha256`, and `summary.txt`, with
+   counts per action, then a line per change. It never has a value, though an
+   address can carry a `for_each` key. A plan the summary can't read, from a
+   format it doesn't know or one with action invocations, fails the call.
+   Dagger's logs and errors show `--vars`, so pass secrets as `TF_VAR_*`
+   variables in `env`. The summary runs `jq` in `env`, which needs `sh`.
+2. Review `summary.txt` and approve its `sha256`. `summarize` recomputes the
+   summary from the plan file's own bytes, after a `sha256:` line naming them,
+   to compare with the ones approved. With `--sha256` it refuses another file,
+   checked on the bytes it summarizes. It needs `sh` and `sha256sum` in `env`.
+3. `applyPlan` takes the file as a `Secret`, which keeps it out of the call's
+   arguments and logs, and refuses with an error unless the file's sha256 is the
+   one given. It checks before it touches the backend, and again on the bytes
+   Terraform applies, which needs `sh` and `sha256sum` in `env`. Then it runs
+   `terraform apply -input=false`, with no terminal and no prompt, and returns
+   Terraform's output, which masks sensitive values. The file can be just under
+   16 MiB, the engine's message limit; a larger plan fails with
+   `ResourceExhausted`.
+4. Plan again once it applies and expect zero counts everywhere.
+
+Pass `--sha256` the value that was approved, never `$(cat plan/sha256)`: the
+next `plan-out | export plan` rewrites that file with its own plan, and a hash
+read back from it approves whatever is there.
+
+`planOut`, `summarize` and `applyPlan` skip the function cache, since a cached
+apply would report success without applying. The plan file holds every value the
+plan knows, sensitive ones included. Export it to a git-ignored directory in the
+worktree, so it can't be committed, and delete it after the apply. The engine
+still keeps the plan file in its cache until it prunes it; the plan's JSON and
+Terraform's own plan output never reach a snapshot.
 
 [terraform]: https://developer.hashicorp.com/terraform/docs

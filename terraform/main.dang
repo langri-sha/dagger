@@ -1,12 +1,12 @@
 """
 Checks and runs a Terraform root module on the version `required_version` pins.
 Formatting, validation, tests and the lock file stay credential-free,
-initializing with `-backend=false` against mocked providers. `plan`, `apply`,
-`output` and `shell` run against the root's backend in an optional
-caller-supplied `env` container carrying any credentials and variables the root
-needs; the module itself holds no credentials. Each instance mounts only its
-root module's directory and the paths `include` adds, so a change elsewhere
-leaves its checks cached.
+initializing with `-backend=false` against mocked providers. `plan`, `planOut`,
+`apply`, `applyPlan`, `output` and `shell` run against the root's backend in an
+optional caller-supplied `env` container carrying any credentials and variables
+the root needs; the module itself holds no credentials. Each instance mounts
+only its root module's directory and the paths `include` adds, so a change
+elsewhere leaves its checks cached.
 """
 type Terraform {
   """
