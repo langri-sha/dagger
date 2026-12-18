@@ -78,8 +78,14 @@ fn configures_build_env() {
 
 #[test]
 fn links_with_mold() {
-    let exe = std::fs::read(std::env::current_exe().unwrap()).unwrap();
-    assert!(exe.windows(5).any(|w| w == b"mold "));
+    let out = std::process::Command::new("readelf")
+        .args(["-p", ".comment"])
+        .arg(std::env::current_exe().unwrap())
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let comment = String::from_utf8(out.stdout).unwrap();
+    assert!(comment.contains("mold "), "{comment}");
 }
 
 #[test]
