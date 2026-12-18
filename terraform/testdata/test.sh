@@ -371,3 +371,64 @@ SUMMARY
 
 # shellcheck disable=SC2016
 run_fails_with saved-plan "planOut cannot plan a state it cannot lock" 'terraform | plan-out --env $(env | read-only-state --state file://seeded.json)' 'Error acquiring the state lock'
+
+echo "== saved-plan: summarize recomputes the summary and sha256 from the plan file"
+summarize_log=$scratch/summarize.log
+# shellcheck disable=SC2016
+out=$(cd "$scratch/saved-plan" && dagger --progress=plain -c 'terraform | summarize --env $(env | writable-state --state seeded.json) --plan file://plan/plan.tfplan' 2>"$summarize_log")
+[ "$out" = "sha256: $(cat "$scratch/saved-plan/plan/sha256")
+$(cat "$scratch/saved-plan/plan/summary.txt")" ] || {
+  echo "$out" >&2
+  echo "summarize differs from what planOut wrote" >&2
+  exit 1
+}
+for value in $values; do
+  if grep -qF "$value" "$summarize_log"; then
+    cat "$summarize_log" >&2
+    echo "value leaked: $value" >&2
+    exit 1
+  fi
+done
+
+echo "== saved-plan: summarize accepts the plan's own sha256"
+# shellcheck disable=SC2016
+out=$(cd "$scratch/saved-plan" && dagger -c "terraform | summarize --env \$(env | writable-state --state seeded.json) --plan file://plan/plan.tfplan --sha256 $(cat "$scratch/saved-plan/plan/sha256")" 2>/dev/null)
+grep -qF "sha256: $(cat "$scratch/saved-plan/plan/sha256")" <<<"$out" || {
+  echo "$out" >&2
+  echo "summarize did not print the sha256" >&2
+  exit 1
+}
+
+# shellcheck disable=SC2016
+run_fails_with saved-plan "summarize refuses another sha256" 'terraform | summarize --env $(env | writable-state --state seeded.json) --plan file://plan/plan.tfplan --sha256 0000000000000000000000000000000000000000000000000000000000000000' 'does not match the expected 0000000000000000000000000000000000000000000000000000000000000000; nothing was summarized'
+
+garbage_log=$scratch/garbage.log
+echo "== saved-plan: summarize refuses a file that is not a plan, without echoing it"
+# shellcheck disable=SC2016
+if (cd "$scratch/saved-plan" && dagger --progress=plain -c 'terraform | summarize --env $(env | writable-state --state seeded.json) --plan file://seeded.json' >/dev/null 2>"$garbage_log"); then
+  echo "expected failure" >&2
+  exit 1
+fi
+grep -qF 'the plan summary failed, so nothing was returned' "$garbage_log" || {
+  cat "$garbage_log" >&2
+  echo "missing the summary failure" >&2
+  exit 1
+}
+if grep -qF 'before-value-3456' "$garbage_log"; then
+  cat "$garbage_log" >&2
+  echo "the file's content leaked into the log" >&2
+  exit 1
+fi
+
+echo "== saved-plan: summarize surfaces a backend failure as itself"
+printf 'not a state\n' >"$scratch/saved-plan/broken-state.json"
+# shellcheck disable=SC2016
+if out=$(cd "$scratch/saved-plan" && dagger -c 'terraform | summarize --env $(env | writable-state --state broken-state.json) --plan file://plan/plan.tfplan' 2>&1); then
+  echo "expected failure" >&2
+  exit 1
+fi
+if grep -qF 'the plan summary failed' <<<"$out"; then
+  echo "$out" >&2
+  echo "a backend failure was reported as a summary failure" >&2
+  exit 1
+fi

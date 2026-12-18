@@ -228,6 +228,43 @@ type Terraform {
   }
 
   """
+  Summarize a plan file `planOut` made, as `summary.txt` does, from the file's
+  own bytes, after a `sha256: <hex>` line naming those bytes: compare both with
+  what was approved before `applyPlan` applies the file. With `sha256`, it
+  refuses a file with another sha256, checked again on the bytes it summarizes.
+  The `env` needs `sh` and `sha256sum`.
+  """
+  pub summarize(
+    """
+    Optional container carrying the credentials, mounted files, and environment
+    variables the root needs. An empty scratch container (using mounts rather
+    than rootfs writes) receives the pinned Terraform image's rootfs; a
+    container with an existing rootfs keeps it and receives the pinned
+    `/usr/local/bin/terraform` binary ahead of its `PATH`.
+    """
+    env: Container,
+    """
+    The plan file, as a secret such as `file://plan/plan.tfplan`.
+    """
+    plan: Secret!,
+    """
+    The lowercase hex sha256 that was approved with the summary, if the file
+    has to match it. Never read it back from the directory `planOut` exported.
+    """
+    sha256: String! = "",
+  ): String! @cache(policy: FunctionCachePolicy.NEVER) {
+    let want = if (sha256 == "") { "" } else { wantedSha(sha256) }
+    if (want != "") {
+      let actual = planSha(plan)
+      if (actual != want) {
+        raise "plan sha256 " + actual + " does not match the expected " + want + "; nothing was summarized"
+      }
+    }
+
+    planSummary(backend(env, true).withMountedSecret(planPath, plan), want)
+  }
+
+  """
   Read outputs from the root module's backend state.
   """
   pub output(
@@ -365,6 +402,32 @@ type Terraform {
     currentModule.source
       .filter(include: ["Dockerfile"])
       .dockerBuild
+  }
+
+  """
+  The sha256 a caller approved, trimmed, or an error unless it is 64 lowercase
+  hex digits.
+  """
+  let wantedSha(sha256: String!): String! {
+    let want = sha256.trimSpace
+    if (!want.containsMatch(`^[0-9a-f]{64}$`)) {
+      raise "sha256 must be 64 lowercase hex digits"
+    }
+
+    want
+  }
+
+  """
+  The sha256 of the plan secret, read fresh: the secret's content is not part of
+  the exec's cache key, so a `RUN_ID` keeps a cached answer from standing in.
+  """
+  let planSha(plan: Secret!): String! {
+    image
+      .withEnvVariable("RUN_ID", UUID.v4)
+      .withMountedSecret(planPath, plan)
+      .withExec(["sha256sum", planPath])
+      .stdout
+      .split(" ")[0]!
   }
 
   """
