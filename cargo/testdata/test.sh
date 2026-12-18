@@ -65,43 +65,40 @@ fixture cache-key 'cacheKey = "sample"'
 passes cache-key
 
 fixture build-env
-cat >"$scratch/build-env/crates/sample/src/lib.rs" <<'RS'
-pub fn add(a: i32, b: i32) -> i32 {
-    a + b
+mkdir -p "$scratch/build-env/crates/sample/tests"
+cat >"$scratch/build-env/crates/sample/tests/build.rs" <<'RS'
+#[test]
+fn configures_build_env() {
+    assert_eq!(std::env::var("CARGO_INCREMENTAL").as_deref(), Ok("0"));
+    assert_eq!(
+        std::env::var("CARGO_PROFILE_DEV_DEBUG").as_deref(),
+        Ok("line-tables-only")
+    );
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn configures_build_env() {
-        assert_eq!(std::env::var("CARGO_INCREMENTAL").as_deref(), Ok("0"));
-        assert_eq!(
-            std::env::var("CARGO_PROFILE_DEV_DEBUG").as_deref(),
-            Ok("line-tables-only")
-        );
-    }
+#[test]
+fn links_with_mold() {
+    let exe = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+    assert!(exe.windows(5).any(|w| w == b"mold "));
+}
 
-    #[test]
-    fn links_with_mold() {
-        let exe = std::fs::read(std::env::current_exe().unwrap()).unwrap();
-        assert!(exe.windows(5).any(|w| w == b"mold "));
-    }
-
-    #[test]
-    fn compiles_through_sccache() {
-        assert_eq!(
-            std::env::var("RUSTC_WRAPPER").as_deref(),
-            Ok("/opt/sccache/sccache")
-        );
-        let out = std::process::Command::new("/opt/sccache/sccache")
-            .arg("--show-stats")
-            .output()
-            .unwrap();
-        assert!(out.status.success());
-        let stats = String::from_utf8(out.stdout).unwrap();
-        assert!(stats.contains("Compile requests"), "{stats}");
-        assert!(!stats.contains("Compile requests                      0"));
-    }
+#[test]
+fn reuses_the_library_from_another_workspace() {
+    assert_eq!(
+        std::env::var("RUSTC_WRAPPER").as_deref(),
+        Ok("/opt/sccache/sccache")
+    );
+    let out = std::process::Command::new("/opt/sccache/sccache")
+        .arg("--show-stats")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let stats = String::from_utf8(out.stdout).unwrap();
+    let hits = stats
+        .lines()
+        .find_map(|line| line.strip_prefix("Cache hits (Rust)"))
+        .and_then(|count| count.trim().parse::<u64>().ok());
+    assert!(matches!(hits, Some(1..)), "{stats}");
 }
 RS
 passes build-env
