@@ -432,3 +432,110 @@ if grep -qF 'the plan summary failed' <<<"$out"; then
   echo "a backend failure was reported as a summary failure" >&2
   exit 1
 fi
+
+zeros=0000000000000000000000000000000000000000000000000000000000000000
+sha=$(cat "$scratch/saved-plan/plan/sha256")
+
+# shellcheck disable=SC2016
+run_fails_with saved-plan "applyPlan refuses a malformed sha256" 'terraform | apply-plan --env $(env | writable-state --state seeded.json) --plan file://plan/plan.tfplan --sha256 0000' 'sha256 must be 64 lowercase hex digits'
+
+echo "== saved-plan: applyPlan refuses another sha256 without applying"
+out=$(cd "$scratch/saved-plan" && dagger --progress=plain -c "terraform | apply-plan --env \$(env | writable-state --state seeded.json) --plan file://plan/plan.tfplan --sha256 $zeros" 2>&1) && {
+  echo "expected failure" >&2
+  exit 1
+}
+grep -qF "does not match the expected $zeros; nothing was applied" <<<"$out" || {
+  echo "$out" >&2
+  echo "missing the sha256 mismatch error" >&2
+  exit 1
+}
+
+echo "== saved-plan: applyPlan refuses a plan changed by one byte without applying"
+cp "$scratch/saved-plan/plan/plan.tfplan" "$scratch/saved-plan/tampered.tfplan"
+byte=$(dd if="$scratch/saved-plan/tampered.tfplan" bs=1 skip=100 count=1 status=none | od -An -tu1 | tr -d ' ')
+# shellcheck disable=SC2059
+printf "$(printf '\\%03o' $((byte ^ 255)))" | dd of="$scratch/saved-plan/tampered.tfplan" bs=1 seek=100 conv=notrunc status=none
+out=$(cd "$scratch/saved-plan" && dagger --progress=plain -c "terraform | apply-plan --env \$(env | writable-state --state seeded.json) --plan file://tampered.tfplan --sha256 $sha" 2>&1) && {
+  echo "expected failure" >&2
+  exit 1
+}
+grep -qF "does not match the expected $sha; nothing was applied" <<<"$out" || {
+  echo "$out" >&2
+  echo "missing the sha256 mismatch error" >&2
+  exit 1
+}
+if grep -qE 'Creating|Modifying|Destroying' <<<"$out"; then
+  echo "$out" >&2
+  echo "a tampered plan was applied" >&2
+  exit 1
+fi
+
+echo "== saved-plan: applyPlan refuses a plan swapped after the check without applying"
+reads_before_swap=2
+rm -f "$scratch/saved-plan/reads"
+cat >"$scratch/saved-plan/swap-plan.sh" <<SH
+#!/bin/sh
+reads=\$(cat "$scratch/saved-plan/reads" 2>/dev/null || echo 0)
+echo \$((reads + 1)) >"$scratch/saved-plan/reads"
+if [ "\$reads" -lt $reads_before_swap ]; then
+  cat "$scratch/saved-plan/plan/plan.tfplan"
+else
+  cat "$scratch/saved-plan/tampered.tfplan"
+fi
+SH
+chmod +x "$scratch/saved-plan/swap-plan.sh"
+out=$(cd "$scratch/saved-plan" && dagger --progress=plain -c "terraform | apply-plan --env \$(env | writable-state --state seeded.json) --plan 'cmd://$scratch/saved-plan/swap-plan.sh' --sha256 $sha" 2>&1) && {
+  echo "expected failure" >&2
+  exit 1
+}
+grep -qF 'plan sha256 changed after the check; nothing was applied' <<<"$out" || {
+  echo "$out" >&2
+  echo "missing the changed plan error" >&2
+  exit 1
+}
+if grep -qE 'Creating|Modifying|Destroying' <<<"$out"; then
+  echo "$out" >&2
+  echo "a swapped plan was applied" >&2
+  exit 1
+fi
+
+echo "== saved-plan: applyPlan locks the state"
+out=$(cd "$scratch/saved-plan" && dagger --progress=plain -c "terraform | apply-plan --env \$(env | read-only-state --state file://seeded.json) --plan file://plan/plan.tfplan --sha256 $sha" 2>&1) && {
+  echo "expected failure" >&2
+  exit 1
+}
+grep -qF 'Error acquiring the state lock' <<<"$out" || {
+  echo "$out" >&2
+  echo "missing the state lock error" >&2
+  exit 1
+}
+
+echo "== saved-plan: applyPlan refuses a plan for an older state"
+sed 's/"serial": 1/"serial": 2/' "$scratch/saved-plan/seeded.json" >"$scratch/saved-plan/newer.json"
+out=$(cd "$scratch/saved-plan" && dagger --progress=plain -c "terraform | apply-plan --env \$(env | writable-state --state newer.json) --plan file://plan/plan.tfplan --sha256 $sha" 2>&1) && {
+  echo "expected failure" >&2
+  exit 1
+}
+grep -qF 'Saved plan is stale' <<<"$out" || {
+  echo "$out" >&2
+  echo "missing the stale plan error" >&2
+  exit 1
+}
+
+echo "== saved-plan: applyPlan applies the saved plan without a terminal"
+out=$(cd "$scratch/saved-plan" && dagger --progress=plain -c "terraform | apply-plan --env \$(env | writable-state --state seeded.json) --plan file://plan/plan.tfplan --sha256 $sha" 2>&1)
+grep -qF 'Apply complete! Resources: 4 added, 1 changed, 3 destroyed.' <<<"$out" || {
+  echo "$out" >&2
+  echo "plan was not applied" >&2
+  exit 1
+}
+grep -qF 'token = <sensitive>' <<<"$out" || {
+  echo "$out" >&2
+  echo "sensitive output was not masked" >&2
+  exit 1
+}
+if grep -qF 'token-value-1234' <<<"$out"; then
+  echo "$out" >&2
+  echo "sensitive value leaked into apply output" >&2
+  exit 1
+fi
