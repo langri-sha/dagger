@@ -1,0 +1,33 @@
+{
+  "format_version": "1.2",
+  "planned_values": {},
+  "resource_changes": [
+    {
+      "address": "data.terraform_remote_state.deferred",
+      "change": { "actions": ["read"], "before": null, "after": null }
+    },
+    {
+      "address": "terraform_data.cbd",
+      "action_reason": "replace_because_cannot_update",
+      "change": {
+        "actions": ["create", "delete"],
+        "before": { "input": "a" },
+        "after": { "input": "b" }
+      }
+    },
+    {
+      "address": "terraform_data.old",
+      "deposed": "0123abcd",
+      "action_reason": "delete_because_no_resource_config",
+      "change": {
+        "actions": ["delete"],
+        "before": { "input": "a" },
+        "after": null
+      }
+    },
+    {
+      "address": "terraform_data.odd",
+      "change": { "actions": ["forget", "create"], "before": null, "after": {} }
+    }
+  ]
+}

@@ -1,12 +1,12 @@
 """
 Checks and runs a Terraform root module on the version `required_version` pins.
 Formatting, validation, tests and the lock file stay credential-free,
-initializing with `-backend=false` against mocked providers. `plan`, `apply`,
-`output` and `shell` run against the root's backend in an optional
-caller-supplied `env` container carrying any credentials and variables the root
-needs; the module itself holds no credentials. Each instance mounts only its
-root module's directory and the paths `include` adds, so a change elsewhere
-leaves its checks cached.
+initializing with `-backend=false` against mocked providers. `plan`, `planOut`,
+`apply`, `applyPlan`, `output` and `shell` run against the root's backend in an
+optional caller-supplied `env` container carrying any credentials and variables
+the root needs; the module itself holds no credentials. Each instance mounts
+only its root module's directory and the paths `include` adds, so a change
+elsewhere leaves its checks cached.
 """
 type Terraform {
   """
@@ -172,6 +172,144 @@ type Terraform {
   }
 
   """
+  Plan the root module against its backend into a directory holding the plan
+  file for `applyPlan` (`plan.tfplan`), its sha256 (`sha256`), and a summary of
+  the plan that carries no values (`summary.txt`): a line of counts per action,
+  then one `<action> <address>` line per change, with the attribute names an
+  update changes. The plan locks the state while it runs and prints nothing but
+  errors. The plan file holds every value the plan knows, sensitive ones
+  included, so export it only to a git-ignored directory and delete it after
+  the apply. `vars` land in the command line, which Dagger's logs and errors
+  show: pass secrets as `TF_VAR_*` variables in `env` instead. The summary runs
+  jq in `env`, which needs `sh`.
+  """
+  pub planOut(
+    """
+    Optional container carrying the credentials, mounted files, and environment
+    variables the root needs. An empty scratch container (using mounts rather
+    than rootfs writes) receives the pinned Terraform image's rootfs; a
+    container with an existing rootfs keeps it and receives the pinned
+    `/usr/local/bin/terraform` binary ahead of its `PATH`.
+    """
+    env: Container,
+    """
+    Resource addresses to pass as `-target`.
+    """
+    targets: [String!]! = [],
+    """
+    Variable overrides in `NAME=value` form, passed as `-var`.
+    """
+    vars: [String!]! = [],
+    """
+    Plan a refresh only.
+    """
+    refreshOnly: Boolean! = false,
+    """
+    Plan a destroy.
+    """
+    destroy: Boolean! = false,
+  ): Directory! @cache(policy: FunctionCachePolicy.NEVER) {
+    let flags = planFlags(targets, vars, refreshOnly, destroy)
+    let planned = backend(env, true)
+      .withExec(
+        ["sh", "-c", `terraform plan -input=false -out="$0" "$@" >/dev/null`, planPath] + flags,
+      )
+    let digest = image
+      .withFile(planPath, planned.file(planPath))
+      .withExec(["sha256sum", planPath])
+      .stdout
+      .split(" ")[0]!
+    let summary = planSummary(planned, "").split("\n", limit: 2)[1]!
+
+    directory
+      .withFile("plan.tfplan", planned.file(planPath))
+      .withNewFile("sha256", digest + "\n")
+      .withNewFile("summary.txt", summary)
+  }
+
+  """
+  Summarize a plan file `planOut` made, as `summary.txt` does, from the file's
+  own bytes, after a `sha256: <hex>` line naming those bytes: compare both with
+  what was approved before `applyPlan` applies the file. With `sha256`, it
+  refuses a file with another sha256, checked again on the bytes it summarizes.
+  The `env` needs `sh` and `sha256sum`.
+  """
+  pub summarize(
+    """
+    Optional container carrying the credentials, mounted files, and environment
+    variables the root needs. An empty scratch container (using mounts rather
+    than rootfs writes) receives the pinned Terraform image's rootfs; a
+    container with an existing rootfs keeps it and receives the pinned
+    `/usr/local/bin/terraform` binary ahead of its `PATH`.
+    """
+    env: Container,
+    """
+    The plan file, as a secret such as `file://plan/plan.tfplan`.
+    """
+    plan: Secret!,
+    """
+    The lowercase hex sha256 that was approved with the summary, if the file
+    has to match it. Never read it back from the directory `planOut` exported.
+    """
+    sha256: String! = "",
+  ): String! @cache(policy: FunctionCachePolicy.NEVER) {
+    let want = if (sha256 == "") { "" } else { wantedSha(sha256) }
+    if (want != "") {
+      let actual = planSha(plan)
+      if (actual != want) {
+        raise "plan sha256 " + actual + " does not match the expected " + want + "; nothing was summarized"
+      }
+    }
+
+    planSummary(backend(env, true).withMountedSecret(planPath, plan), want)
+  }
+
+  """
+  Apply a plan file `planOut` made, without a terminal or a prompt, once its
+  sha256 matches the one given, checked again against the bytes Terraform
+  applies. Terraform applies exactly that plan or fails, and the `env` needs
+  `sh` and `sha256sum` for that check.
+  """
+  pub applyPlan(
+    """
+    Optional container carrying the credentials, mounted files, and environment
+    variables the root needs. An empty scratch container (using mounts rather
+    than rootfs writes) receives the pinned Terraform image's rootfs; a
+    container with an existing rootfs keeps it and receives the pinned
+    `/usr/local/bin/terraform` binary ahead of its `PATH`.
+    """
+    env: Container,
+    """
+    The plan file, as a secret such as `file://plan/plan.tfplan`, which keeps it
+    out of the call's arguments and logs.
+    """
+    plan: Secret!,
+    """
+    The lowercase hex sha256 that was approved with the summary. Never read it
+    back from the directory `planOut` exported, which a later plan overwrites.
+    """
+    sha256: String!,
+  ): String! @cache(policy: FunctionCachePolicy.NEVER) {
+    let want = wantedSha(sha256)
+    let actual = planSha(plan)
+
+    if (actual != want) {
+      raise "plan sha256 " + actual + " does not match the expected " + want + "; nothing was applied"
+    }
+
+    backend(env, true)
+      .withMountedSecret(planPath, plan)
+      .withExec([
+        "sh",
+        "-c",
+        `printf '%s  %s\n' "$1" "$0" | sha256sum -c - >/dev/null || { echo "plan sha256 changed after the check; nothing was applied" >&2; exit 1; }; exec terraform apply -input=false -no-color "$0"`,
+        planPath,
+        want,
+      ])
+      .stdout
+  }
+
+  """
   Read outputs from the root module's backend state.
   """
   pub output(
@@ -295,6 +433,75 @@ type Terraform {
     cached(base)
       .withWorkdir("/src/" + rootModule)
       .withExec(["terraform", "init", "-backend=false"])
+  }
+
+  """
+  Where plans live in the containers.
+  """
+  let planPath: String! = "/tmp/plan.tfplan"
+
+  """
+  The jq image, from this module's `Dockerfile`, where Renovate updates it.
+  """
+  let jqImage: Container! {
+    currentModule.source
+      .filter(include: ["Dockerfile"])
+      .dockerBuild
+  }
+
+  """
+  The sha256 a caller approved, trimmed, or an error unless it is 64 lowercase
+  hex digits.
+  """
+  let wantedSha(sha256: String!): String! {
+    let want = sha256.trimSpace
+    if (!want.containsMatch(`^[0-9a-f]{64}$`)) {
+      raise "sha256 must be 64 lowercase hex digits"
+    }
+
+    want
+  }
+
+  """
+  The sha256 of the plan secret, read fresh: the secret's content is not part of
+  the exec's cache key, so a `RUN_ID` keeps a cached answer from standing in.
+  """
+  let planSha(plan: Secret!): String! {
+    image
+      .withEnvVariable("RUN_ID", UUID.v4)
+      .withMountedSecret(planPath, plan)
+      .withExec(["sha256sum", planPath])
+      .stdout
+      .split(" ")[0]!
+  }
+
+  """
+  A `sha256: <hex>` line for the plan at `planPath` in `ctr`, then its summary.
+  Terraform pipes the plan's JSON to jq, so it never lands in a snapshot, and
+  jq's own errors, which can echo values, go nowhere. With `want`, the same exec
+  first checks the plan against it, on the bytes it goes on to summarize.
+  """
+  let planSummary(ctr: Container!, want: String!): String! {
+    let ready = ctr.sync
+    let out = ready
+      .withFile("/usr/local/bin/jq", jqImage.file("/jq"), permissions: 493)
+      .withFile("/tmp/summary.jq", currentModule.source.file("summary.jq"))
+      .withExec([
+        "sh",
+        "-c",
+        `if [ -n "$1" ]; then printf '%s  %s\n' "$1" "$0" | sha256sum -c - >/dev/null || { echo "plan sha256 changed after the check; nothing was summarized" >&2; exit 1; }; fi; sha256sum "$0" | { read -r digest _; echo "sha256: $digest"; }; terraform show -no-color -json "$0" | /usr/local/bin/jq -s -r -f /tmp/summary.jq 2>/dev/null`,
+        planPath,
+        want,
+      ])
+      .stdout rescue {
+      err: Error! => raise "the plan summary failed, so nothing was returned"
+    }
+    let parts = out.split("\n", limit: 2)
+    if (parts.length < 2 or !parts[1]!.hasPrefix("counts: ")) {
+      raise "the plan summary is empty, so nothing was returned"
+    }
+
+    out
   }
 
   let defaultPath: String! = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
