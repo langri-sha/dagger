@@ -188,8 +188,8 @@ importers:
   packages/library:
     devDependencies:
       jsii:
-        specifier: 6.0.27
-        version: 6.0.27(supports-color@7.2.0)
+        specifier: 6.0.28
+        version: 6.0.28(supports-color@7.2.0)
 
   packages/scripted: {}
 
@@ -283,8 +283,8 @@ packages:
     resolution: {integrity: sha512-zymm5+u+sCsSWyD9qNaejV3DFvhCKclKdizYaJUuHA83RLjb7nSuGnddCHGv0hk+KY7BMAlsWeK4Ueg6EV6XQg==}
     engines: {node: '>=8'}
 
-  jsii@6.0.27:
-    resolution: {integrity: sha512-ZEuQB4N99p5mcO9tpZBy6D7OxqKyLuWiYqnjMYVN0WFHZstlnb7aX1uyLrKh+ywGYY0H2K0dC8USa7W9Mhkikw==}
+  jsii@6.0.28:
+    resolution: {integrity: sha512-KiwB53PSEpwuWRw8WODkwHQi5NST1xnStUbTqmPRZcZDl0H7avonk+8WEnxtRXU/UMt7djXX2W037J6jkCqBcQ==}
     engines: {node: '>= 20.16.0'}
     hasBin: true
 
@@ -437,7 +437,7 @@ snapshots:
 
   is-fullwidth-code-point@3.0.0: {}
 
-  jsii@6.0.27(supports-color@7.2.0):
+  jsii@6.0.28(supports-color@7.2.0):
     dependencies:
       '@jsii/check-node': 1.143.0
       '@jsii/spec': 1.143.0
