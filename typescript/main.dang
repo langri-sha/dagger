@@ -122,7 +122,7 @@ type Typescript {
   }
 
   # renovate: datasource=npm depName=jsii-reflect
-  let jsiiReflectVersion: String! = "1.144.0"
+  let jsiiReflectVersion: String! = "1.500.0"
 
   # renovate: datasource=npm depName=corepack
   let corepackVersion: String! = "0.37.0"
