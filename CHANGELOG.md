@@ -1,5 +1,11 @@
 # dagger
 
+## 2.8.0
+
+### Minor Changes
+
+- d89686c: Add `planOut`, `summarize` and `applyPlan` to the `terraform` module, which plan to a saved file with a value-free summary and sha256, recompute that summary from the file, then apply exactly that file without a terminal or a prompt.
+
 ## 2.7.0
 
 ### Minor Changes
