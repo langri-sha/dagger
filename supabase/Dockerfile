@@ -1,6 +1,6 @@
 FROM node:26-slim
 
 # renovate: datasource=npm depName=supabase
-ARG SUPABASE_VERSION=3.6.0
+ARG SUPABASE_VERSION=3.7.0
 
 RUN npm install --global supabase@${SUPABASE_VERSION}
