@@ -288,6 +288,13 @@ update:
   update terraform_data.same (no attribute change)
 replace:
   replace terraform_data.forced (replace_because_cannot_update by input,triggers_replace)'
+summarizes nested-unknown.json 'counts: create=0 update=2 delete=0 replace=0 replace-create-first=0 read=0 drift=0 import=0 forget=0 move=0 output=0 unknown=0
+update:
+  update terraform_data.known (no attribute change)
+  update terraform_data.nested [spec]'
+summarizes map-unknown.json 'counts: create=0 update=1 delete=0 replace=0 replace-create-first=0 read=0 drift=0 import=0 forget=0 move=0 output=0 unknown=0
+update:
+  update terraform_data.labelled [labels]'
 refuses_to_summarize empty.json
 refuses_to_summarize numeric-format.json
 refuses_to_summarize unknown-format.json

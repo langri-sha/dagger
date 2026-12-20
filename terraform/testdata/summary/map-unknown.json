@@ -1,0 +1,15 @@
+{
+  "format_version": "1.2",
+  "planned_values": {},
+  "resource_changes": [
+    {
+      "address": "terraform_data.labelled",
+      "change": {
+        "actions": ["update"],
+        "before": { "labels": { "k": "v" }, "tags": {} },
+        "after": { "labels": { "k": "v" }, "tags": {} },
+        "after_unknown": { "labels": { "k": true }, "tags": {} }
+      }
+    }
+  ]
+}
