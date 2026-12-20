@@ -1,0 +1,24 @@
+{
+  "format_version": "1.2",
+  "planned_values": {},
+  "resource_changes": [
+    {
+      "address": "terraform_data.nested",
+      "change": {
+        "actions": ["update"],
+        "before": { "spec": [{ "name": "a" }] },
+        "after": { "spec": [{ "name": "a" }] },
+        "after_unknown": { "spec": [{ "id": true }] }
+      }
+    },
+    {
+      "address": "terraform_data.known",
+      "change": {
+        "actions": ["update"],
+        "before": { "spec": [{ "name": "a" }] },
+        "after": { "spec": [{ "name": "a" }] },
+        "after_unknown": { "spec": [{ "id": false }] }
+      }
+    }
+  ]
+}

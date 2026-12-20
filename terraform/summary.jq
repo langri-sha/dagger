@@ -9,10 +9,15 @@ def kind:
   elif acts == ["delete", "create"] then "replace"
   elif acts == ["create", "delete"] then "replace-create-first"
   else "unknown" end;
+def unknown:
+  if type == "boolean" then .
+  elif type == "object" or type == "array" then any(.[]; unknown)
+  elif type == "null" then false
+  else true end;
 def changed_attrs:
   (.change.before // {}) as $b | (.change.after // {}) as $a | (.change.after_unknown // {}) as $u
   | ([($b | keys[]), ($a | keys[]), ($u | keys[])] | unique)
-  | map(select(($b[.] != $a[.]) or ($u[.] == true)))
+  | map(select(($b[.] != $a[.]) or ($u[.] | unknown)))
   | join(",");
 def forcing:
   (.change.replace_paths // []) | map(.[0] | select(type == "string")) | unique | join(",");
