@@ -489,12 +489,16 @@ type Terraform {
       .withExec([
         "sh",
         "-c",
-        `if [ -n "$1" ]; then printf '%s  %s\n' "$1" "$0" | sha256sum -c - >/dev/null || { echo "plan sha256 changed after the check; nothing was summarized" >&2; exit 1; }; fi; sha256sum "$0" | { read -r digest _; echo "sha256: $digest"; }; terraform show -no-color -json "$0" | /usr/local/bin/jq -s -r -f /tmp/summary.jq 2>/dev/null`,
+        `if [ -n "$1" ]; then command -v sha256sum >/dev/null && [ -r "$0" ] || exit 1; printf '%s  %s\n' "$1" "$0" | sha256sum -c - >/dev/null || { echo "plan sha256 changed after the check; nothing was summarized" >&2; exit 42; }; fi; sha256sum "$0" | { read -r digest _; echo "sha256: $digest"; }; terraform show -no-color -json "$0" | /usr/local/bin/jq -s -r -f /tmp/summary.jq 2>/dev/null`,
         planPath,
         want,
       ])
       .stdout rescue {
-      err: Error! => raise "the plan summary failed, so nothing was returned"
+      err: Error! => if (err.message.containsMatch(`exit code: 42\b`)) {
+        raise "plan sha256 changed after the check; nothing was summarized"
+      } else {
+        raise "the plan summary failed, so nothing was returned"
+      }
     }
     let parts = out.split("\n", limit: 2)
     if (parts.length < 2 or !parts[1]!.hasPrefix("counts: ")) {
