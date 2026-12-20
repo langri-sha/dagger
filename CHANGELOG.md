@@ -1,5 +1,11 @@
 # dagger
 
+## 2.8.1
+
+### Patch Changes
+
+- d418c42: Report unknown values nested in blocks and maps in `terraform` plan summaries, say when `summarize` finds the plan swapped after its check, and export saved plans outside the workspace.
+
 ## 2.8.0
 
 ### Minor Changes
