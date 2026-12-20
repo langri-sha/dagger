@@ -506,6 +506,28 @@ if grep -qE 'Creating|Modifying|Destroying' <<<"$out"; then
   exit 1
 fi
 
+echo "== saved-plan: summarize refuses a plan swapped after the check without summarizing"
+rm -f "$scratch/saved-plan/reads"
+out=$(cd "$scratch/saved-plan" && dagger --progress=plain -c "terraform | summarize --env \$(env | writable-state --state seeded.json) --plan 'cmd://$scratch/saved-plan/swap-plan.sh' --sha256 $sha" 2>&1) && {
+  echo "expected failure" >&2
+  exit 1
+}
+grep -qE '^(Error: |! )plan sha256 changed after the check; nothing was summarized' <<<"$out" || {
+  echo "$out" >&2
+  echo "missing the changed plan error" >&2
+  exit 1
+}
+if grep -qE '^sha256: |^counts: ' <<<"$out"; then
+  echo "$out" >&2
+  echo "a swapped plan was summarized" >&2
+  exit 1
+fi
+if grep -qF 'the plan summary failed' <<<"$out"; then
+  echo "$out" >&2
+  echo "a swapped plan was reported as a summary failure" >&2
+  exit 1
+fi
+
 echo "== saved-plan: applyPlan locks the state"
 out=$(cd "$scratch/saved-plan" && dagger --progress=plain -c "terraform | apply-plan --env \$(env | read-only-state --state file://seeded.json) --plan file://plan/plan.tfplan --sha256 $sha" 2>&1) && {
   echo "expected failure" >&2
