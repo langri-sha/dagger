@@ -57,11 +57,13 @@ dagger -c 'terraform | shell --env $(env-module | build)'
 split it into a plan to review and an apply of exactly that plan:
 
 ```sh
-dagger -c 'terraform | plan-out --env $(env-module | build) | export plan'
-cat plan/summary.txt plan/sha256
-dagger -c 'terraform | summarize --env $(env-module | build) --plan file://plan/plan.tfplan --sha256 <the sha256 you approved>'
-dagger -c 'terraform | apply-plan --env $(env-module | build) --plan file://plan/plan.tfplan --sha256 <the sha256 you approved>'
-rm -r plan
+plans=${XDG_STATE_HOME:-$HOME/.local/state}/tf-plans/app
+(umask 077 && mkdir -p "$plans") && chmod 700 "$plans"
+dagger -c 'terraform | plan-out --env $(env-module | build) | export "'"$plans"'"'
+cat "$plans/summary.txt" "$plans/sha256"
+dagger -c 'terraform | summarize --env $(env-module | build) --plan "file://'"$plans"'/plan.tfplan" --sha256 <the sha256 you approved>'
+dagger -c 'terraform | apply-plan --env $(env-module | build) --plan "file://'"$plans"'/plan.tfplan" --sha256 <the sha256 you approved>'
+rm -r "$plans"
 dagger -c 'terraform | plan-out --env $(env-module | build) | file summary.txt | contents'
 ```
 
@@ -87,14 +89,16 @@ dagger -c 'terraform | plan-out --env $(env-module | build) | file summary.txt |
    `ResourceExhausted`.
 4. Plan again once it applies and expect zero counts everywhere.
 
-Pass `--sha256` the value that was approved, never `$(cat plan/sha256)`: the
-next `plan-out | export plan` rewrites that file with its own plan, and a hash
-read back from it approves whatever is there.
+Pass `--sha256` the value that was approved, never `$(cat "$plans/sha256")`: the
+next `plan-out | export` rewrites that file with its own plan, and a hash read
+back from it approves whatever is there.
 
 `planOut`, `summarize` and `applyPlan` skip the function cache, since a cached
 apply would report success without applying. The plan file holds every value the
-plan knows, sensitive ones included. Export it to a git-ignored directory in the
-worktree, so it can't be committed, and delete it after the apply. The engine
+plan knows, sensitive ones included. Export it to a directory outside the
+workspace, private to you as above, and delete it after the apply. A module that
+reads the workspace uploads every file in it, ignored or not, so a plan left in
+the tree is copied into the engine cache by the next `dagger check`. The engine
 still keeps the plan file in its cache until it prunes it; the plan's JSON and
 Terraform's own plan output never reach a snapshot.
 
