@@ -138,7 +138,7 @@ type Ci {
   let corepackVersion: String! = "0.37.0"
 
   # renovate: datasource=npm depName=sort-package-json
-  let sortPackageJsonVersion: String! = "4.1.0"
+  let sortPackageJsonVersion: String! = "4.2.0"
 
   """
   corepack's pnpm and the workspace's manifests and lock file in `/src`, before
