@@ -29,7 +29,7 @@ const project = new Project({
     '*': '@langri-sha',
   },
   dagger: {
-    engineVersion: 'v1.0.0-beta.32',
+    engineVersion: 'v1.0.0-beta.34',
     modules: {
       actionlint: {},
       beachball: {},
