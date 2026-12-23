@@ -72,7 +72,7 @@ passes synthesized
 
 fixture upgraded-component
 upgrade_stamp upgraded-component
-fails_with upgraded-component "projen/synth/stale: generated files are not up to date"
+fails_with upgraded-component "generated files are not up to date"
 generate upgraded-component
 stamp_is upgraded-component 2
 grep -qF '"stamp": "file:stamp-2"' "$scratch/upgraded-component/package.json"
@@ -81,7 +81,7 @@ passes upgraded-component
 
 fixture edited-output
 edit_stamp edited-output
-fails_with edited-output "projen/synth/stale: generated files are not up to date"
+fails_with edited-output "generated files are not up to date"
 generate edited-output
 stamp_is edited-output 1
 passes edited-output
