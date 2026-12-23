@@ -23,5 +23,38 @@ jobs:
           for manifest in */dagger-module.toml; do
             dagger functions -m "./${manifest%/*}" > /dev/null
           done
-      - name: Test scope resolution
-        run: scope/testdata/test.sh
+
+  list:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      modules: ${{ steps.list.outputs.modules }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: List the modules with tests
+        id: list
+        run: |
+          modules=$(printf '%s\n' */testdata/test.sh | cut -d/ -f1 | jq -Rnc '[inputs]')
+          echo "modules=$modules" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: test (${{ matrix.module }})
+    needs: list
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      dagger-version: v1.0.0-beta.32
+      NO_COLOR: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.list.outputs.modules) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dagger/dagger-for-github@v8.4.1
+        with:
+          version: ${{ env.dagger-version }}
+      - name: Test the module
+        run: ${{ matrix.module }}/testdata/test.sh
