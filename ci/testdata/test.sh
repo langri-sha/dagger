@@ -57,22 +57,8 @@ break_eslint_config() {
 unsort_manifest() {
   local dir
   dir=$(workspace "$1")
-  cat >"$dir/package.json" <<'EOF'
-{
-  "devDependencies": {
-    "eslint": "10.15.0",
-    "eslint-config-prettier": "10.1.8",
-    "eslint-plugin-prettier": "5.5.7",
-    "prettier": "3.9.9",
-    "vitest": "5.1.2"
-  },
-  "packageManager": "pnpm@12.23.0",
-  "type": "module",
-  "private": true,
-  "version": "0.0.0",
-  "name": "fixture"
-}
-EOF
+  jq 'to_entries | reverse | from_entries' "$dir/package.json" >"$dir/package.json.next"
+  mv "$dir/package.json.next" "$dir/package.json"
   (cd "$dir" && commit -am "Unsort the manifest")
 }
 
