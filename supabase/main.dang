@@ -22,6 +22,14 @@ type Supabase {
     self
   }
 
+  let authenticated(token: Secret!): Container! {
+    # @cache(NEVER) re-runs a function, not its execs. A fresh RUN_ID keeps them
+    # from replaying out of the layer cache.
+    base
+      .withSecretVariable("SUPABASE_ACCESS_TOKEN", token)
+      .withEnvVariable("RUN_ID", UUID.v4)
+  }
+
   """
   Apply the migrations the remote database lacks. A database password, when
   given, is the one `supabase db push` takes from `SUPABASE_DB_PASSWORD`.
@@ -30,16 +38,10 @@ type Supabase {
     token: Secret!,
     dbPassword: Secret,
   ): Void @cache(policy: FunctionCachePolicy.NEVER) {
-    # @cache(NEVER) re-runs the function, not its execs. A fresh RUN_ID keeps the
-    # push from replaying out of the layer cache.
-    let authenticated = base
-      .withSecretVariable("SUPABASE_ACCESS_TOKEN", token)
-      .withEnvVariable("RUN_ID", UUID.v4)
-
     let ctr = if (dbPassword == null) {
-      authenticated
+      authenticated(token)
     } else {
-      authenticated.withSecretVariable("SUPABASE_DB_PASSWORD", dbPassword!)
+      authenticated(token).withSecretVariable("SUPABASE_DB_PASSWORD", dbPassword!)
     }
 
     ctr
@@ -54,10 +56,7 @@ type Supabase {
   Supabase's side with `--use-api`, as the container has no Docker.
   """
   pub deploy(token: Secret!): Void @cache(policy: FunctionCachePolicy.NEVER) {
-    # As in migrate, RUN_ID keeps the deploy out of the layer cache.
-    base
-      .withSecretVariable("SUPABASE_ACCESS_TOKEN", token)
-      .withEnvVariable("RUN_ID", UUID.v4)
+    authenticated(token)
       .withExec([
         "supabase", "--yes", "functions", "deploy",
         "--project-ref", projectRef, "--use-api",
