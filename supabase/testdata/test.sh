@@ -48,6 +48,16 @@ calls project abcdefghijklmnopqrst project-ref
 call_fails_with project "Target: project abcdefghijklmnopqrst" migrate --token=env://NOT_A_TOKEN
 call_fails_with project "Invalid access token format" deploy --token=env://NOT_A_TOKEN
 
+fixture stub-cli
+cat >"$scratch/stub-cli/modules/supabase/Dockerfile" <<'DOCKERFILE'
+FROM alpine:3
+COPY --chmod=755 <<'STUB' /usr/local/bin/supabase
+#!/bin/sh
+[ "$SUPABASE_ACCESS_TOKEN" = not-a-token ] && [ "$*" = "--yes db push --project-ref abcdefghijklmnopqrst" ]
+STUB
+DOCKERFILE
+calls stub-cli "" migrate --token=env://NOT_A_TOKEN
+
 fixture without-project-id
 printf '[api]\nenabled = true\n' >"$scratch/without-project-id/supabase/config.toml"
 call_fails_with without-project-id "supabase/config.toml must set project_id" project-ref
