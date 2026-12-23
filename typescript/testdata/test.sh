@@ -124,7 +124,7 @@ edit prepublished packages/scripted/prepublish.js "process.exit(1)"
 publishable_fails prepublished 'ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL'
 
 check_fixture rooted "$prepublish_on"
-edit rooted package.json '{"name": "fixture", "private": true, "packageManager": "pnpm@12.16.1", "scripts": {"prepublishOnly": "exit 1"}}'
+edit rooted package.json "$(jq '.scripts.prepublishOnly = "exit 1"' "$here/publishable/package.json")"
 publishable_fails rooted 'ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL'
 
 check_fixture jsii_incompatible "$prepublish_on"
