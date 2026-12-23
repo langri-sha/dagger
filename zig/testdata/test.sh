@@ -53,6 +53,7 @@ rejects_forged_signature() {
   if output=$(cd "$scratch" && dagger core container from --address=alpine:3 \
     with-exec --args=apk,add,--no-cache,curl,minisign \
     with-file --path=/verify-toolchain.sh --source="$module/verify-toolchain.sh" \
+    with-file --path=/fetch-toolchain.sh --source="$module/fetch-toolchain.sh" \
     with-file --path=/forge-signature.sh --source="$here/forge-signature.sh" \
     with-exec --args=sh,/forge-signature.sh stdout 2>&1); then
     echo "expected failure" >&2

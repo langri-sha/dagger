@@ -1,14 +1,13 @@
 #!/bin/sh
 set -eu
 
+export ZIG_VERSION=0.15.1
+sh /fetch-toolchain.sh
+
 cd /tmp
 arch=$(uname -m)
-older=zig-$arch-linux-0.15.1.tar.xz
+older=zig-$arch-linux-$ZIG_VERSION.tar.xz
 requested=zig-$arch-linux-0.15.2.tar.xz
-
-curl --proto '=https' -fsSLO "https://ziglang.org/download/0.15.1/$older"
-curl --proto '=https' -fsSLO "https://ziglang.org/download/0.15.1/$older.minisig"
-sh /verify-toolchain.sh "$older"
 
 cp "$older" "$requested"
 cp "$older.minisig" "$requested.minisig"
