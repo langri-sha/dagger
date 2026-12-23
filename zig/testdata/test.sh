@@ -76,14 +76,14 @@ fixture steps passing 'steps = ["greet"]'
 passes steps
 
 fixture unknown-step passing 'steps = ["missing"]'
-fails_with unknown-step "no step named 'missing'"
+fails_with unknown-step "no such step: missing"
 
 fixture build-args passing 'args = ["-Dmissing=1"]'
-fails_with build-args "invalid option: -Dmissing"
+fails_with build-args 'invalid option: "missing"'
 
 fixture default-version passing
 echo "== default-version: the module's pinned release"
-[[ $(zig_version default-version) == 0.15.2 ]]
+[[ $(zig_version default-version) == "$(sed -n 's/^  let defaultVersion: String! = "\(.*\)"$/\1/p' "$module/main.dang")" ]]
 
 fixture pinned-version passing 'version = "0.14.1"'
 echo "== pinned-version: the release the setting names"
