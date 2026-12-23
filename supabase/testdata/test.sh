@@ -45,7 +45,7 @@ export NOT_A_TOKEN=not-a-token
 
 fixture project
 calls project abcdefghijklmnopqrst project-ref
-call_fails_with project "Invalid access token format" migrate --token=env://NOT_A_TOKEN
+call_fails_with project "Target: project abcdefghijklmnopqrst" migrate --token=env://NOT_A_TOKEN
 call_fails_with project "Invalid access token format" deploy --token=env://NOT_A_TOKEN
 
 fixture without-project-id
