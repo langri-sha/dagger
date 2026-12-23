@@ -95,9 +95,9 @@ const project = new Project({
     customManagers: [
       {
         customType: 'regex',
-        managerFilePatterns: ['/\\.dang$/'],
+        managerFilePatterns: ['/\\.(dang|sh)$/'],
         matchStrings: [
-          '# renovate: datasource=(?<datasource>[\\w.-]+) depName=(?<depName>\\S+)\\s+let \\w+: String! = "(?<currentValue>[^"]+)"',
+          '# renovate: datasource=(?<datasource>[\\w.-]+) depName=(?<depName>\\S+)\\s+(?:let \\w+: String! = "|export \\w+=)(?<currentValue>[^"\\s]+)',
         ],
       },
       {
