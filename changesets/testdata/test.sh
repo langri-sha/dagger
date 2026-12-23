@@ -206,7 +206,7 @@ check_out generate
 fails_with generate "no changesets were found"
 (cd "$scratch/generate" && dagger generate -y)
 test "$(change_files generate | wc -l)" -eq 1
-test "$(cat "$(change_files generate)")" = "$(printf -- '---\n\n---')"
+test "$(cat "$(change_files generate)")" = "$(printf -- '---\n{}\n---')"
 
 fixture generate-without-hand-over
 change_index generate-without-hand-over
