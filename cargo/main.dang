@@ -79,7 +79,7 @@ type Cargo {
   ]
 
   # renovate: datasource=github-releases depName=mozilla/sccache
-  let sccacheVersion: String! = "v0.21.0"
+  let sccacheVersion: String! = "v0.22.0"
 
   """
   Pinned static `sccache` binary, fetched once and verified against its
