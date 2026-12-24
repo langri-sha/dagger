@@ -188,19 +188,19 @@ importers:
   packages/library:
     devDependencies:
       jsii:
-        specifier: 6.0.28
-        version: 6.0.28(supports-color@7.2.0)
+        specifier: 6.0.29
+        version: 6.0.29(supports-color@7.2.0)
 
   packages/scripted: {}
 
 packages:
 
-  '@jsii/check-node@1.143.0':
-    resolution: {integrity: sha512-4BawLEyDtjSteM7PRamldWBpLv6yJ1hW6JTBSFMN1Z2fcE2UbN19r+UQ6IvpIRlYapiI1ILYUGhIK39YvqE04Q==}
+  '@jsii/check-node@1.144.0':
+    resolution: {integrity: sha512-3jH3GDvwTTQZLsCXIYsW/slLj9L70tYMzfzZi5kKe5EbJn27ChSK5/vVPyqFla/12IEJCT8lUtqwIAIHV/XfCQ==}
     engines: {node: '>= 14.17.0'}
 
-  '@jsii/spec@1.143.0':
-    resolution: {integrity: sha512-37FQ1/6yzFBYVMSFkeDajUNjf/9OVgyi1zRh6aMGFjKfgiagVDoI83Pn2h5i3WgJzDXx556+BFevYtfYoS1dqg==}
+  '@jsii/spec@1.144.0':
+    resolution: {integrity: sha512-kNl95jMNMgj5zuOGTpmYuN7NRqpTihLZjoavlWjdkksp0mVCaqm1CdL2jIGVYJg8riyY4auekBMotNiZToUE6g==}
     engines: {node: '>= 14.17.0'}
 
   ansi-regex@5.0.1:
@@ -283,8 +283,8 @@ packages:
     resolution: {integrity: sha512-zymm5+u+sCsSWyD9qNaejV3DFvhCKclKdizYaJUuHA83RLjb7nSuGnddCHGv0hk+KY7BMAlsWeK4Ueg6EV6XQg==}
     engines: {node: '>=8'}
 
-  jsii@6.0.28:
-    resolution: {integrity: sha512-KiwB53PSEpwuWRw8WODkwHQi5NST1xnStUbTqmPRZcZDl0H7avonk+8WEnxtRXU/UMt7djXX2W037J6jkCqBcQ==}
+  jsii@6.0.29:
+    resolution: {integrity: sha512-imTyvnoTjeg6fxtot9vO/vPLVLu0lnYbHSTIfxw4I7ic6CP0i5F5Coy3Hjb0f9uc8Us9JBdu5Veg4RAGEGHR/g==}
     engines: {node: '>= 20.16.0'}
     hasBin: true
 
@@ -371,12 +371,12 @@ packages:
 
 snapshots:
 
-  '@jsii/check-node@1.143.0':
+  '@jsii/check-node@1.144.0':
     dependencies:
       chalk: 4.1.2
       semver: 7.8.6
 
-  '@jsii/spec@1.143.0': {}
+  '@jsii/spec@1.144.0': {}
 
   ansi-regex@5.0.1: {}
 
@@ -437,10 +437,10 @@ snapshots:
 
   is-fullwidth-code-point@3.0.0: {}
 
-  jsii@6.0.28(supports-color@7.2.0):
+  jsii@6.0.29(supports-color@7.2.0):
     dependencies:
-      '@jsii/check-node': 1.143.0
-      '@jsii/spec': 1.143.0
+      '@jsii/check-node': 1.144.0
+      '@jsii/spec': 1.144.0
       case: 1.6.3
       chalk: 4.1.2
       fast-deep-equal: 3.1.3
