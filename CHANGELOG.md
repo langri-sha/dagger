@@ -1,5 +1,16 @@
 # dagger
 
+## 2.9.0
+
+### Minor Changes
+
+- e6dcb9d: Add an optional `include` glob list to the `cargo` module so mixed-language workspaces can restrict mounted inputs to Rust files, and expose its configured `builder` container for downstream modules.
+
+### Patch Changes
+
+- 850845e: Check the Zig archive's name only against the comment that Zig signed, on every version of minisign
+- c41d480: Download Zig from its community mirrors, which are faster than ziglang.org, and check the same signature
+
 ## 2.8.1
 
 ### Patch Changes
