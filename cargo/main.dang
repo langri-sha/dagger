@@ -144,8 +144,11 @@ type Cargo {
   The toolchain with `mold` and `sccache` wired ahead of the workspace source:
   `mold` speeds up linking test binaries, and `sccache` shares compiled crates
   across workspaces and worktrees without locking a shared target directory.
+  Carries no workspace source, target cache, or mtime refresh; a consumer that
+  mounts a persistent target cache must refresh workspace mtimes before running
+  Cargo.
   """
-  let builder: Container! {
+  pub builder: Container! {
     toolchain
       .withEnvVariable("DEBIAN_FRONTEND", "noninteractive")
       .withExec([

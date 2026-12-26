@@ -133,3 +133,7 @@ printf 'max_width = 80\n' >"$scratch/scoped/rustfmt.toml"
 
 fixture bad-include 'include = ["../outside"]'
 fails_with bad-include "must be relative to the workspace root"
+
+echo "== scoped: builder exposes sccache and mold"
+wrapper=$(cd "$scratch/scoped" && dagger call cargo builder env-variable --name RUSTC_WRAPPER)
+test "$wrapper" = "/opt/sccache/sccache"
