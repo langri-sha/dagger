@@ -7,7 +7,7 @@ source = "dagger.io/js/prettier"
 
   [modules.prettier.settings]
   packageManager = "pnpm"
-  baseImageAddress = "node:24-slim"
+  baseImageAddress = "node:26-slim"
 
 [modules.ci]
 source = "ci"
