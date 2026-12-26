@@ -4,7 +4,8 @@ toolchain `rust-toolchain.toml` names, and a generator for the lock file.
 """
 type Cargo {
   """
-  The workspace source, without what building and installing create.
+  The workspace source, restricted to `include` when set, without what building
+  and installing create.
   """
   pub source: Directory!
 
@@ -12,6 +13,12 @@ type Cargo {
   The base image to use. Its rustup installs the toolchain the workspace names.
   """
   pub baseImageAddress: String!
+
+  """
+  Workspace paths to mount, as globs relative to the workspace root, so changes
+  elsewhere leave checks cached. Empty mounts the whole workspace.
+  """
+  pub include: [String!]!
 
   """
   Names the target cache volumes. Projects that share a key share, and keep
@@ -23,10 +30,21 @@ type Cargo {
     ws: Workspace!,
     # renovate: datasource=docker
     baseImageAddress: String! = "rust:1-slim",
+    include: [String!]! = [],
     cacheKey: String! = "",
   ) {
-    self.source = ws.directory("/", exclude: built)
+    include.each { path =>
+      if (path.hasPrefix("/") or path.split("/").contains("..")) {
+        raise "include " + path + " must be relative to the workspace root, with no .. segment."
+      }
+    }
+    self.source = if (include.isEmpty) {
+      ws.directory("/", exclude: built)
+    } else {
+      ws.directory("/", include: include, exclude: built)
+    }
     self.baseImageAddress = baseImageAddress
+    self.include = include
     self.cacheKey = if (cacheKey == "") { ws.address } else { cacheKey }
     self
   }
