@@ -1,5 +1,11 @@
 # dagger
 
+## 2.9.1
+
+### Patch Changes
+
+- 0126d73: Make the `scope` module work on Dagger 1.0.0, which removed the API it listed checks with. It now needs a 1.0.0 engine or later, and its `args` are check names such as `TerraformWeb.test` instead of `--check` pairs.
+
 ## 2.9.0
 
 ### Minor Changes
