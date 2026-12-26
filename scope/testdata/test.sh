@@ -20,6 +20,9 @@ main = true
 [modules.terraform-placement]
 source = "placement"
 
+[modules.python]
+source = "python"
+
 [modules.scope]
 source = "scope"
 
@@ -66,6 +69,26 @@ type Placement {
 }
 DANG
 
+mkdir python
+sed 's/"fixture"/"python"/' dagger-module.toml >python/dagger-module.toml
+cat >python/main.dang <<'DANG'
+type Python {
+  pub projects: PythonProjects! { PythonProjects(["api", "worker"]) }
+}
+
+type PythonProjects @collection {
+  pub names: [String!]! @keys
+
+  pub project(name: String!): PythonProject! @get { PythonProject(name) }
+}
+
+type PythonProject {
+  pub name: String!
+  pub format: Void @check {}
+  pub lint: Void @check {}
+}
+DANG
+
 printf 'base\n' >terraform/web/.terraform.lock.hcl
 git add .
 git commit -qm Base
@@ -89,8 +112,8 @@ resolve() (
 
 git clone -q --depth 2 "file://$scratch/repo" "$scratch/shallow"
 scoped='
-  .args == ["--check", "lint", "--check", "terraform-placement/fmt",
-            "--check", "terraform-placement/test", "--check", "validate"]
+  .args == ["Fixture.lint", "Fixture.validate",
+            "TerraformPlacement.fmt", "TerraformPlacement.test"]
   and (.summary | contains("terraform/web/.terraform.lock.hcl"))
 '
 resolve "$scratch/shallow" --always=lint | jq -e "$scoped" >/dev/null
@@ -100,11 +123,17 @@ resolve "$scratch/shallow" --always=lint | jq -e "$scoped" >/dev/null
     --merge-sha="$(git rev-parse HEAD)" --head-sha="$(git rev-parse HEAD^2)"
 ) | jq -e "$scoped" >/dev/null
 
-for engine in v1.0.0-beta.28 v1.0.0-beta.30; do
-  sed -i "s/^engineVersion = .*/engineVersion = \"$engine\"/" "$scratch/shallow/scope/dagger-module.toml"
-  resolve "$scratch/shallow" --always=lint | jq -e "$scoped" >/dev/null
-done
-git -C "$scratch/shallow" checkout -q -- scope/dagger-module.toml
+listed() (
+  cd "$scratch/shallow"
+  dagger check --list --format=link "$@"
+)
+
+mapfile -t selected < <(resolve "$scratch/shallow" --always=lint | jq -r '.args[]')
+diff <(printf 'dag://#%s\n' "${selected[@]}") <(listed "${selected[@]}" | sort)
+if listed "${selected[@]}" Fixture.missing; then
+  echo "dagger check accepted an unknown check" >&2
+  exit 1
+fi
 
 resolve "$scratch/shallow" --always=missing | jq -e '
   .args == [] and (.summary | contains("matches missing"))
@@ -126,7 +155,7 @@ resolve "$scratch/repo" | jq -e '
 
 mergeMarkdownChange() {
   local base head
-  git commit -qam "$1"
+  git commit --allow-empty -qam "$1"
   base=$(git rev-parse HEAD)
 
   printf 'notes\n' >README.md
@@ -142,6 +171,31 @@ mergeMarkdownChange "Remove scope rules"
 
 resolve "$scratch/repo" | jq -e '
   .args == [] and (.summary | contains("missing required field"))
+' >/dev/null
+
+git switch -q --detach pr
+mergeMarkdownChange "Keep the scope rules"
+
+resolve "$scratch/repo" | jq -e '
+  .args == [] and (.summary | contains("selected no checks"))
+' >/dev/null
+
+resolve "$scratch/repo" --always=terraform-placement/fmt | jq -e '
+  .args == ["TerraformPlacement.fmt"]
+' >/dev/null
+resolve "$scratch/repo" --always=python/projects/lint | jq -e '
+  .args == ["PythonProject.lint"]
+' >/dev/null
+resolve "$scratch/repo" --always=terraform-placement/missing | jq -e '
+  .args == [] and (.summary | contains("matches terraform-placement/missing"))
+' >/dev/null
+
+git switch -q --detach pr
+sed -i 's/checks = \["validate"\]/checks = ["terraform-removed"]/' dagger.toml
+mergeMarkdownChange "Name a removed module"
+
+resolve "$scratch/repo" | jq -e '
+  .args == [] and (.summary | contains("matches terraform-removed"))
 ' >/dev/null
 
 git switch -q --detach pr
