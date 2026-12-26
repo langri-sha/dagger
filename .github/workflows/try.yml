@@ -1,0 +1,128 @@
+name: Try
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pair:
+    name: CLI ${{ matrix.cli }}, engine ${{ matrix.engine }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cli: [v1.0.0-beta.32, v1.0.0]
+        engine: [v1.0.0-beta.32, v1.0.0]
+        declared: [v1.0.0-beta.32, v1.0.0]
+        exclude:
+          - engine: v1.0.0-beta.32
+            declared: v1.0.0
+    env:
+      _EXPERIMENTAL_DAGGER_RUNNER_HOST: docker-container://engine
+      CLI: ${{ matrix.cli }}
+      DECLARED: ${{ matrix.declared }}
+      ENGINE: ${{ matrix.engine }}
+      NO_COLOR: 1
+    steps:
+      - name: Install the CLI and start the engine
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://dl.dagger.io/dagger/install.sh | DAGGER_VERSION=$CLI BIN_DIR=$HOME/bin sh
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          docker run -d --name engine --privileged "registry.dagger.io/engine:$ENGINE"
+
+      - name: Create a workspace
+        run: |
+          git config --global user.name Fixture
+          git config --global user.email fixture@example.com
+          git config --global init.defaultBranch main
+          mkdir -p "$RUNNER_TEMP/workspace/module" && cd "$RUNNER_TEMP/workspace"
+          cat > dagger.toml <<'TOML'
+          [modules.fixture]
+          source = "module"
+          TOML
+          cat > module/dagger-module.toml <<TOML
+          name = "fixture"
+          engineVersion = "$DECLARED"
+          [runtime]
+          source = "dang"
+          TOML
+          cat > module/main.dang <<'DANG'
+          type Fixture {
+            pub lint: Void @check {}
+
+            pub image: Container! {
+              container.from("alpine:3").withExec(["echo", "built"])
+            }
+
+            pub change(message: String! = "default"): Changeset! @generate {
+              directory.withNewFile("change.txt", message).changes(directory)
+            }
+          }
+          DANG
+          git init --quiet && git add --all && git commit --quiet --message Base
+
+      - name: Run the commands
+        run: |
+          cd "$RUNNER_TEMP/workspace"
+          try() {
+            echo "::group::$*"
+            timeout 240 "$@" > "$RUNNER_TEMP/out" 2> "$RUNNER_TEMP/err" && code=0 || code=$?
+            echo '--- stdout'; tail -n 25 "$RUNNER_TEMP/out"
+            echo '--- stderr'; tail -n 25 "$RUNNER_TEMP/err"
+            echo '::endgroup::'
+            echo "RESULT $code | $* | $(head -c 160 "$RUNNER_TEMP/out" | tr '\n' ' ') | $(grep -m1 -iE 'cannot query|unknown|error' "$RUNNER_TEMP/err" | head -c 200)"
+          }
+          files() {
+            echo "FILES $1 | $(git status --porcelain | tr '\n' ' ') | $(cat change.txt 2> /dev/null)"
+            git clean --quiet --force -d
+          }
+          try dagger core version
+          try dagger check -l
+          try dagger check -l -f link
+          try dagger check
+          try dagger check fixture/lint
+          try dagger check dag://fixture/lint
+          try dagger generate -l -f link
+          try dagger generate -y
+          files generate
+          try dagger generate -y fixture/change
+          files 'generate by name'
+          try dagger functions
+          try dagger call fixture lint
+          try dagger call fixture image stdout
+          try dagger call fixture image export --path "$RUNNER_TEMP/image.tar"
+          try dagger call -y fixture change --message called
+          files 'call'
+          try dagger call -y fixture change --message called changeset
+          files 'call changeset'
+          for type in Artifacts Artifact Generator Changeset; do
+            try dagger query <<< "{__type(name:\"$type\"){fields{name args{name}}}}"
+            tr -d ' \n' < "$RUNNER_TEMP/out"; echo
+          done
+
+      - name: Resolve a scope
+        run: |
+          cd "$RUNNER_TEMP/workspace"
+          cat >> dagger.toml <<'TOML'
+          [modules.scope]
+          source = "github.com/langri-sha/dagger/scope@v2.4.0"
+          [[modules.scope.settings.rules]]
+          glob = "docs/**"
+          affects.checks = ["fixture"]
+          [[modules.scope.settings.rules]]
+          glob = "**"
+          affects.checks = ["*"]
+          TOML
+          git add --all && git commit --quiet --message Rules
+          git switch --quiet --create change
+          mkdir docs && echo notes > docs/notes.txt
+          git add --all && git commit --quiet --message Notes
+          git switch --quiet main && git merge --quiet --no-ff --no-edit change
+          for version in v2.4.0 v2.8.1; do
+            echo "SCOPE $version $(timeout 240 dagger -m "github.com/langri-sha/dagger/scope@$version" call resolve-merge \
+              --merge-sha="$(git rev-parse HEAD)" --head-sha="$(git rev-parse HEAD^2)" 2> "$RUNNER_TEMP/err" | tr '\n' ' ')"
+            grep -iE 'cannot query|error' "$RUNNER_TEMP/err" | head -n 3 || true
+          done

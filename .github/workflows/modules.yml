@@ -12,7 +12,7 @@ jobs:
     permissions:
       contents: read
     env:
-      dagger-version: v1.0.0-beta.32
+      dagger-version: v1.0.0
     steps:
       - uses: actions/checkout@v7
       - uses: dagger/dagger-for-github@v8.4.1
@@ -39,22 +39,27 @@ jobs:
           echo "modules=$modules" >> "$GITHUB_OUTPUT"
 
   test:
-    name: test (${{ matrix.module }})
+    name: test (${{ matrix.module }}, declares ${{ matrix.declared }})
     needs: list
     runs-on: ubuntu-latest
     permissions:
       contents: read
     env:
-      dagger-version: v1.0.0-beta.32
+      dagger-version: v1.0.0
       NO_COLOR: 1
     strategy:
       fail-fast: false
       matrix:
         module: ${{ fromJSON(needs.list.outputs.modules) }}
+        declared: [v1.0.0-beta.32, v1.0.0]
     steps:
       - uses: actions/checkout@v7
       - uses: dagger/dagger-for-github@v8.4.1
         with:
           version: ${{ env.dagger-version }}
+      - name: Declare the engine version
+        env:
+          DECLARED: ${{ matrix.declared }}
+        run: sed -i "s/^engineVersion = .*/engineVersion = \"$DECLARED\"/" */dagger-module.toml
       - name: Test the module
         run: ${{ matrix.module }}/testdata/test.sh
