@@ -60,13 +60,14 @@ type Scope {
       raise "Expected a rule list ending in a ** catch-all that selects every check"
     }
 
-    let names = checkNames(ws)
+    # The resolver's pinned source can differ from the workspace installation.
+    let checks = ws.withoutModule("scope").artifacts.filterTypes(["Check"])
     let matchers = rules.map { rule =>
       let globs = patterns(rule)
-      let checks = rule.affects.checks.flatMap { check =>
-        if (check == "*") { ["*"] } else { expand(check, names) }
+      let names = rule.affects.checks.flatMap { check =>
+        if (check == "*") { ["*"] } else { expand(check, checks) }
       }
-      {{ globs: globs, expressions: globs.map { glob => compile(glob) }, checks: checks }}
+      {{ globs: globs, expressions: globs.map { glob => compile(glob) }, checks: names }}
     }
 
     let matched = paths.map { path =>
@@ -81,7 +82,7 @@ type Scope {
       rule!
     }
 
-    let selected = (always.flatMap { check => expand(check, names) } + matched.flatMap { rule => rule.checks }).uniq.sort
+    let selected = (always.flatMap { check => expand(check, checks) } + matched.flatMap { rule => rule.checks }).uniq.sort
 
     if (selected.isEmpty) {
       raise "The changed paths selected no checks"
@@ -89,7 +90,7 @@ type Scope {
 
     let globs = matched.flatMap { rule => rule.globs }.uniq
     result(
-      selected.flatMap { name => ["--check", name] },
+      selected,
       "Checks: " + selected.map { name => label(name) }.join(", ") +
         "\n\nMatched rules: " + globs.map { glob => label(glob) }.join(", "),
     )
@@ -97,34 +98,26 @@ type Scope {
 
   let checkName: Regexp! = `^[a-zA-Z0-9_][a-zA-Z0-9._-]*(/[a-zA-Z0-9_][a-zA-Z0-9._-]*)*$`
 
-  let checkNames(ws: Workspace!): [String!]! {
-    let main = ws.main
-    # The resolver's pinned source can differ from the workspace installation.
-    ws.withoutModule("scope").artifacts.filterTypes(["Check"]).pathDefinitions(typeAssertion: true).{{uri}}.map { check =>
-      let match = check.uri.match(`^dag\+check://(?:\?check=)?([^?&]+)$`)
-
-      if (match == null or !match!.captures[0]!.containsMatch(checkName)) {
-        raise "Invalid Dagger check name"
-      }
-
-      let name = match!.captures[0]!
-
-      # Loading the resolver with -m qualifies the workspace's main checks.
-      if (main == "") { name } else { name.trimPrefix(main + "/") }
-    }
-  }
-
-  let expand(selector: String!, names: [String!]!): [String!]! {
+  """
+  The names of the check matrices a selector covers: a module's name covers all
+  of the module's checks.
+  """
+  let expand(selector: String!, checks: Artifacts!): [String!]! {
     if (!selector.containsMatch(checkName)) {
       raise "Invalid Dagger check selector"
     }
 
-    let matches = names.filter { name =>
-      name == selector or (!selector.contains("/") and name.hasPrefix(selector + "/"))
+    let paths = if (selector.contains("/")) { [selector] } else { [selector, selector + "/**"] }
+    let matches = paths.flatMap { path =>
+      checks.filterPathPattern(path).matrices.{{name}}.map { matrix => matrix.name }
     }
 
     if (matches.isEmpty) {
       raise "No Dagger check matches " + selector
+    }
+
+    if (matches.any { name => !name.containsMatch(`^\S+$`) }) {
+      raise "Invalid Dagger check name"
     }
 
     matches

@@ -4,6 +4,8 @@ Resolve the Dagger checks affected by a pull request. Check out the merge commit
 with both parents available before calling the module. On GitHub Actions, set
 checkout's fetch depth to 2 for pull requests.
 
+Requires Dagger 1.0.0 or later.
+
 Declare the ordered scope rules in `dagger.toml`.
 
 ```toml
@@ -43,6 +45,7 @@ lint in every scoped run. The final rule must use `glob = "**"` or
 `globs = ["**"]` and select `affects.checks = ["*"]`. The resolver ignores extra
 rule metadata.
 
-The result is JSON with an `args` array and a Markdown `summary`. Invoke
-`dagger check` with those arguments. Run the full suite when the module errors
-or returns an empty array.
+The result is JSON with an `args` array and a Markdown `summary`. The arguments
+are check names as `dagger check --list` prints them, such as
+`TerraformWeb.test`. Invoke `dagger check` with them. Run the full suite when
+the module errors or returns an empty array.
