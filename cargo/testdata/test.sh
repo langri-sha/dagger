@@ -108,3 +108,28 @@ fn reuses_the_library_from_another_workspace() {
 }
 RS
 passes build-env
+
+fixture scoped 'include = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml", "crates/**"]'
+mkdir -p "$scratch/scoped/apps/web" "$scratch/scoped/crates/sample/tests"
+echo "frontend" >"$scratch/scoped/apps/web/index.ts"
+printf 'max_width = 80\n' >"$scratch/scoped/rustfmt.toml"
+cat >"$scratch/scoped/crates/sample/tests/scoped.rs" <<'RS'
+#[test]
+fn mounts_only_included_paths() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    assert!(root.join("Cargo.toml").exists());
+    assert!(!root.join("apps/web/index.ts").exists());
+}
+RS
+passes scoped
+
+printf 'max_width = 30\n' >"$scratch/scoped/rustfmt.toml"
+fails_with scoped "Diff in"
+printf 'max_width = 80\n' >"$scratch/scoped/rustfmt.toml"
+
+fixture bad-include 'include = ["../outside"]'
+fails_with bad-include "must be relative to the workspace root"
