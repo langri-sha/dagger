@@ -39,7 +39,7 @@ jobs:
           echo "modules=$modules" >> "$GITHUB_OUTPUT"
 
   test:
-    name: test (${{ matrix.module }})
+    name: test (${{ matrix.module }}${{ matrix.older-dagger && format(', {0}', matrix.older-dagger) }})
     needs: list
     runs-on: ubuntu-latest
     permissions:
@@ -51,10 +51,15 @@ jobs:
       fail-fast: false
       matrix:
         module: ${{ fromJSON(needs.list.outputs.modules) }}
+        # Some repositories still run beta.32. Drop it when #373 closes.
+        older-dagger: ['', v1.0.0-beta.32]
+        exclude:
+          - module: scope
+            older-dagger: v1.0.0-beta.32
     steps:
       - uses: actions/checkout@v7
       - uses: dagger/dagger-for-github@v8.4.1
         with:
-          version: ${{ env.dagger-version }}
+          version: ${{ matrix.older-dagger || env.dagger-version }}
       - name: Test the module
         run: ${{ matrix.module }}/testdata/test.sh
