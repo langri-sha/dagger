@@ -11,7 +11,7 @@ source = "github.com/langri-sha/dagger/next@v1.1.0"
 
 [modules.web.settings]
 app = "apps/web" # default: .
-baseImageAddress = "node:24-slim" # default
+baseImageAddress = "node:lts-slim" # default: slim Node.js LTS in main.dang
 outDir = "dist" # default: .next
 environment = ["ASSETS_URL=https://assets.example.com"] # default: []
 cacheKey = "web-docs" # default: the app
@@ -39,12 +39,13 @@ to serve. It reaches the build output, and the `runtime` image's `public`.
 
 `runtime` returns a slim image that serves a build whose Next config sets
 `output: "standalone"`: the traced server, the static assets and `public`, run
-with `node server.js` as `node` on `node:24-slim`, listening on `PORT` (3000).
-It fails when the build has no standalone output. The image carries nothing of
-`secretEnvFile` except what the build itself writes into the output.
+with `node server.js` as `node` on the slim Node.js image `main.dang` pins,
+listening on `PORT` (3000). It fails when the build has no standalone output.
+The image carries nothing of `secretEnvFile` except what the build itself writes
+into the output.
 
 ```sh
-dagger call web runtime --runtime-image-address=node:24-slim publish --address=ghcr.io/acme/web:latest
+dagger call web runtime publish --address=ghcr.io/acme/web:latest
 ```
 
 [typescript]: ../typescript/readme.md

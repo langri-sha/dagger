@@ -20,7 +20,7 @@ post-upgrade job writes do, and changelogs leave the author out.
 source = "github.com/langri-sha/dagger/beachball@v1.0.0"
 
 [modules.beachball.settings]
-baseImageAddress = "node:24" # default
+baseImageAddress = "node:lts" # default: full Node.js LTS in main.dang
 authorEmail = "renovate@example.com" # default: unset
 ```
 

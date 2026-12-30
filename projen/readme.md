@@ -18,15 +18,15 @@ dagger generate -y projen
 ```
 
 It builds on the [typescript] module's install of the workspace and uses that
-module's pnpm store. Both default to `node:24-slim`, so with the defaults
-`dagger check` installs the workspace once for the two.
+module's pnpm store. Both default to the same slim Node.js image, so with the
+defaults `dagger check` installs the workspace once for the two.
 
 ```toml
 [modules.projen]
 source = "github.com/langri-sha/dagger/projen@v1.5.0"
 
 [modules.projen.settings]
-baseImageAddress = "node:24-slim" # default
+baseImageAddress = "node:lts-slim" # default: slim Node.js LTS in main.dang
 ```
 
 [typescript]: ../typescript/readme.md

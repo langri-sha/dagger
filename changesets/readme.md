@@ -22,7 +22,7 @@ nothing to ask for.
 source = "github.com/langri-sha/dagger/changesets@v1.10.0"
 
 [modules.changesets.settings]
-baseImageAddress = "node:24" # default
+baseImageAddress = "node:lts" # default: full Node.js LTS in main.dang
 ```
 
 [changesets]: https://github.com/changesets/changesets
