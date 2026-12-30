@@ -31,9 +31,10 @@ dagger call -y ci fix
 `snapshots` runs `vitest run --update --passWithNoTests` when the workspace
 installs Vitest, so it accepts every snapshot that changed. It runs the whole
 suite in the `baseImageAddress` container, without the [vitest] module's build
-step, extra files or Dagger session. The default `node:24` ships the git binary
-for suites that run it and a slim image doesn't, but the workspace has no `.git`
-either way. Like `fix`, it's a function, applied from the workspace root:
+step, extra files or Dagger session. The default full Node.js image ships the
+git binary for suites that run it and a slim image doesn't, but the workspace
+has no `.git` either way. Like `fix`, it's a function, applied from the
+workspace root:
 
 ```sh
 dagger call -y ci snapshots
@@ -63,7 +64,7 @@ in GitHub Actions.
 source = "github.com/langri-sha/dagger/ci@v1.0.0"
 
 [modules.ci.settings]
-baseImageAddress = "node:24" # default
+baseImageAddress = "node:lts" # default: full Node.js LTS in main.dang
 ```
 
 [typescript]: ../typescript/readme.md

@@ -26,7 +26,7 @@ have side effects.
 source = "github.com/langri-sha/dagger/typescript@v1.0.0"
 
 [modules.typescript.settings]
-baseImageAddress = "node:24-slim" # default
+baseImageAddress = "node:lts-slim" # default: slim Node.js LTS in main.dang
 projects = ["."] # default
 prepublish = false # default
 ```
