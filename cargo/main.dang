@@ -89,9 +89,14 @@ type Cargo {
   }
 
   """
-  Paths that building and installing create, Cargo's and other toolchains'.
+  Paths that building and installing create, Cargo's and other toolchains', and
+  the repository and the merge base that langri-sha/github's merge-base action
+  writes, whose contents differ between checkouts of the same tree and would
+  re-key every layer built on the source.
   """
   let built: [String!]! = [
+    ".git",
+    ".merge-base",
     "**/target",
     "**/node_modules",
   ]
