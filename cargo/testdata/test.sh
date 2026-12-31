@@ -65,8 +65,20 @@ fixture cache-key 'cacheKey = "sample"'
 passes cache-key
 
 fixture build-env
-mkdir -p "$scratch/build-env/crates/sample/tests"
+mkdir -p "$scratch/build-env/.merge-base" "$scratch/build-env/crates/sample/tests"
+echo "deadbeef" >"$scratch/build-env/.merge-base/sha"
 cat >"$scratch/build-env/crates/sample/tests/build.rs" <<'RS'
+#[test]
+fn excludes_git_metadata() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    assert!(!root.join(".git").exists());
+    assert!(!root.join(".merge-base").exists());
+}
+
 #[test]
 fn configures_build_env() {
     assert_eq!(std::env::var("CARGO_INCREMENTAL").as_deref(), Ok("0"));
