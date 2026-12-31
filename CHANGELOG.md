@@ -1,5 +1,11 @@
 # dagger
 
+## 2.9.2
+
+### Patch Changes
+
+- cb29246: Exclude `.git` and `.merge-base` from the `cargo` module's workspace source so checkouts of the same tree keep checks cached.
+
 ## 2.9.1
 
 ### Patch Changes
