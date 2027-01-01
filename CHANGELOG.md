@@ -1,5 +1,11 @@
 # dagger
 
+## 2.9.3
+
+### Patch Changes
+
+- 14fb5cd: Disable HashiCorp Checkpoint network calls (`CHECKPOINT_DISABLE=1`) in the `terraform` module.
+
 ## 2.9.2
 
 ### Patch Changes
