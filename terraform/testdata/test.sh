@@ -74,6 +74,45 @@ passes plain
 fixture plain-cache-key plain 'cacheKey = "plain-web"'
 passes plain-cache-key
 
+fixture checkpoint-disabled plain
+cat >"$scratch/checkpoint-disabled/terraform/web/main.tf" <<'HCL'
+terraform {
+  required_version = "1.17.3"
+}
+
+resource "terraform_data" "check" {
+  provisioner "local-exec" {
+    command = "test \"$CHECKPOINT_DISABLE\" = 1"
+  }
+}
+HCL
+cat >"$scratch/checkpoint-disabled/terraform/web/checkpoint.tftest.hcl" <<'HCL'
+run "checkpoint_disabled" {
+  command = apply
+}
+HCL
+passes checkpoint-disabled
+mkdir -p "$scratch/checkpoint-disabled/modules/env"
+sed 's/^name = .*/name = "env"/' "$module/dagger-module.toml" >"$scratch/checkpoint-disabled/modules/env/dagger-module.toml"
+cat >"$scratch/checkpoint-disabled/modules/env/main.dang" <<'DANG'
+type Env {
+  pub alpine: Container! {
+    container.from("alpine:3.22")
+  }
+}
+DANG
+cat >>"$scratch/checkpoint-disabled/dagger.toml" <<'TOML'
+
+[modules.env]
+source = "modules/env"
+TOML
+echo "== checkpoint-disabled: custom-rootfs backend sets CHECKPOINT_DISABLE=1"
+# shellcheck disable=SC2016
+(cd "$scratch/checkpoint-disabled" && dagger -c 'terraform | plan-out --env $(env | alpine) | export plan')
+checkpoint_sha=$(cat "$scratch/checkpoint-disabled/plan/sha256")
+# shellcheck disable=SC2016
+(cd "$scratch/checkpoint-disabled" && dagger -c "terraform | apply-plan --env \$(env | alpine) --plan file://plan/plan.tfplan --sha256 $checkpoint_sha" >/dev/null)
+
 fixture invite-included invite 'include = ["templates/**"]'
 passes invite-included
 

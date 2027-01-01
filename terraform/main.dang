@@ -397,7 +397,9 @@ type Terraform {
   The pinned official Terraform image.
   """
   let image: Container! {
-    container.from("hashicorp/terraform:" + version)
+    container
+      .from("hashicorp/terraform:" + version)
+      .withEnvVariable("CHECKPOINT_DISABLE", "1")
   }
 
   """
@@ -549,6 +551,7 @@ type Terraform {
     }
 
     cached(withMode)
+      .withEnvVariable("CHECKPOINT_DISABLE", "1")
       .withoutDirectory("/src")
       .withoutDirectory("/tmp/tf-data")
       .withEnvVariable("TF_DATA_DIR", "/tmp/tf-data")
