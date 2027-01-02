@@ -1,5 +1,16 @@
 # dagger
 
+## 2.10.0
+
+### Minor Changes
+
+- 36a2ffc: Add an `exclude` setting to the `typescript`, `next`, and `vitest` modules so edits to unrelated paths leave installs, builds, and tests cached.
+
+### Patch Changes
+
+- 4dd82bf: Default the `ci` module to the slim Node.js image and reuse `typescript.base` for its installed workspace container while keeping `ci/packages` lightweight.
+- 0eec13e: Skip `pnpm install --no-frozen-lockfile` in the `projen` module when `pnpm projen --no-post` leaves pnpm install inputs (`package.json`, `pnpm-workspace.yaml`, `.npmrc`, `*.patch`, `.pnpmfile.*`) unchanged, while still running `pnpm projen` for `postSynthesize` hooks.
+
 ## 2.9.3
 
 ### Patch Changes
