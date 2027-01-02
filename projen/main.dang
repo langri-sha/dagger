@@ -18,20 +18,52 @@ type Projen {
   }
 
   """
-  Synthesize the project and refresh the lock file. Synthesis runs again once
-  its changes are installed, so an upgraded projen component writes its own
-  output. The first synthesis skips post-synthesis, which in CI installs with a
-  frozen lock file that a changed dependency has put out of date.
+  Synthesize the project and refresh the lock file when synthesis changes any
+  install input (`package.json`, `pnpm-workspace.yaml`, `.npmrc`, `*.patch`, or
+  `.pnpmfile.*`). The first synthesis skips post-synthesis, which in CI
+  installs with a frozen lock file that a changed dependency has put out of
+  date. When install inputs change, it installs unfrozen, runs full synthesis
+  so upgraded components and post-synthesis hooks run, and refreshes the lock
+  file; otherwise it runs `pnpm projen` directly for post-synthesis hooks
+  without running `pnpm install --no-frozen-lockfile`.
   """
   pub synth: Changeset! @generate {
     tracked(
-      installed
-        .withExec(["pnpm", "projen", "--no-post"])
-        .withExec(["pnpm", "install", "--no-frozen-lockfile"])
-        .withExec(["pnpm", "projen"])
-        .withExec(["pnpm", "install", "--no-frozen-lockfile"]),
+      installed.withExec(["sh", "-eu", "-c", synthScript]),
     ).changes(tracked(installed))
   }
+
+  """
+  Run projen without post-synthesis, then reinstall only when pnpm install
+  inputs changed. Fingerprinting path and contents catches edits, additions,
+  and removals alike; when inputs are unchanged, `pnpm projen` still runs so
+  component `postSynthesize` hooks execute.
+  """
+  let synthScript: String! = """
+    set -eu
+
+    fingerprint() {
+      files=$(find . -name node_modules -prune -o '(' -name package.json -o -name pnpm-workspace.yaml -o -name .npmrc -o -name '*.patch' -o -name '.pnpmfile.*' ')' -type f -print)
+      sorted=$(printf '%s\\n' "$files" | LC_ALL=C sort)
+      printf '%s\\n' "$sorted" | while IFS= read -r file; do
+        if [ -n "$file" ]; then
+          sha256sum "$file"
+        fi
+      done
+    }
+
+    before=$(fingerprint)
+    pnpm projen --no-post
+    after=$(fingerprint)
+
+    if [ "$before" != "$after" ]; then
+      pnpm install --no-frozen-lockfile
+      pnpm projen
+      pnpm install --no-frozen-lockfile
+    else
+      pnpm projen
+    fi
+  """
 
   """
   Paths that installing and building create.
