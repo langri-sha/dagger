@@ -35,7 +35,9 @@ const project = new Project({
       beachball: {},
       cargo: {},
       changesets: {},
-      ci: {},
+      ci: {
+        dependencies: ['../typescript'],
+      },
       next: {
         dependencies: ['../typescript'],
       },
