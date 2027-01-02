@@ -17,7 +17,12 @@ environment = ["ASSETS_URL=https://assets.example.com"] # default: []
 cacheKey = "web-docs" # default: the app
 secretEnvFile = "op://vault/web-build/env" # default: none
 overlay = "build/web-overlay" # default: none
+exclude = ["crates/**", "docs/**"] # default: []
 ```
+
+In mixed-language workspaces, set `exclude` to globs relative to the workspace
+root for unrelated paths; it forwards to the [typescript] module so edits there
+leave the install and build cached.
 
 Next's build cache depends on the app's `basePath`. Installs of the module that
 build one app with different base paths need different `cacheKey`s, so they

@@ -40,6 +40,12 @@ type Next {
   pub overlay: Directory
 
   """
+  Workspace paths to exclude from the mounted source, as globs relative to the
+  workspace root, so changes elsewhere leave the install and build cached.
+  """
+  pub exclude: [String!]!
+
+  """
   The workspace with its dependencies installed, from the typescript module.
   """
   pub installed: Container!
@@ -54,6 +60,7 @@ type Next {
     cacheKey: String! = "",
     secretEnvFile: Secret,
     overlay: Directory,
+    exclude: [String!]! = [],
   ) {
     self.app = app
     self.outDir = outDir
@@ -61,7 +68,8 @@ type Next {
     self.cacheKey = if (cacheKey == "") { app } else { cacheKey }
     self.secretEnvFile = secretEnvFile
     self.overlay = overlay
-    self.installed = typescript(ws: ws, baseImageAddress: baseImageAddress).base
+    self.exclude = exclude
+    self.installed = typescript(ws: ws, baseImageAddress: baseImageAddress, exclude: exclude).base
     self
   }
 

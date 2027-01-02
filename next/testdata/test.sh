@@ -186,3 +186,31 @@ fails_with missing-import "Module not found"
 
 fixture malformed-environment '"GREETING"'
 fails_with malformed-environment "GREETING is not NAME=value."
+
+build_cached() {
+  local name=$1 expected=$2 output
+  echo "== $name: next build is $expected"
+  output=$(cd "$scratch/$name" && dagger --progress=plain -vvv check 2>&1)
+  if grep -qE "Typescript\.base CACHED" <<<"$output" && ! grep -qF "withExec pnpm exec next build" <<<"$output"; then
+    [ "$expected" = cached ] || {
+      echo "next build was cached" >&2
+      return 1
+    }
+  else
+    [ "$expected" = rerun ] || {
+      echo "$output" >&2
+      echo "next build reran" >&2
+      return 1
+    }
+  fi
+}
+
+run_id=$(date +%s)-$$
+fixture excluded '"GREETING=Hello from the fixture"' 'exclude = ["docs/**"]'
+mkdir -p "$scratch/excluded/docs"
+printf 'initial\n' >"$scratch/excluded/docs/notes.md"
+passes excluded
+printf 'changed-%s\n' "$run_id" >"$scratch/excluded/docs/notes.md"
+build_cached excluded cached
+printf '// %s\n' "$run_id" >>"$scratch/excluded/apps/site/app/page.jsx"
+build_cached excluded rerun
