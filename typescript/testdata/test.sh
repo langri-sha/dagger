@@ -105,17 +105,19 @@ fixture workspace
 builds_esbuild workspace
 expects workspace packages/app/generated.txt 'HELLO FROM SOURCE'
 
+run_id=$(date +%s)-$$
+
 edit workspace packages/app/src/message.txt 'changed source'
 expects workspace packages/app/generated.txt 'CHANGED SOURCE'
-edit workspace packages/app/src/message.txt 'changed again'
+edit workspace packages/app/src/message.txt "changed again $run_id"
 dependency_layers workspace cached
 builds_esbuild workspace
 
-printf '\n# changed install input\n' >>"$scratch/workspace/pnpm-workspace.yaml"
+printf '\n# changed install input %s\n' "$run_id" >>"$scratch/workspace/pnpm-workspace.yaml"
 dependency_layers workspace rerun
 
 echo "== workspace: the scripts rerun offline against an emptied store volume"
-(cd "$scratch/workspace" && dagger call -y probe reinstall --empty-store-key "$(date +%s)-$$" file --path /src/packages/app/generated.txt contents >/dev/null)
+(cd "$scratch/workspace" && dagger call -y probe reinstall --empty-store-key "$run_id" file --path /src/packages/app/generated.txt contents >/dev/null)
 
 check_fixture prepublished "$prepublish_on"
 publishable_passes prepublished
