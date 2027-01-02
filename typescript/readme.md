@@ -21,6 +21,9 @@ fails the pull request, then validates each `.jsii` they write with `jsii-tree`.
 It does nothing unless `prepublish` is set, since those scripts build and may
 have side effects.
 
+In mixed-language workspaces, set `exclude` to globs relative to the workspace
+root for unrelated paths so edits there leave the install and checks cached.
+
 ```toml
 [modules.typescript]
 source = "github.com/langri-sha/dagger/typescript@v1.0.0"
@@ -29,6 +32,7 @@ source = "github.com/langri-sha/dagger/typescript@v1.0.0"
 baseImageAddress = "node:lts-slim" # default: slim Node.js LTS in main.dang
 projects = ["."] # default
 prepublish = false # default
+exclude = ["crates/**", "docs/**"] # default: []
 ```
 
 [typescript]: https://www.typescriptlang.org/docs/

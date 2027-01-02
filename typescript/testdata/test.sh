@@ -8,7 +8,7 @@ trap 'rm -rf "$scratch"' EXIT
 
 
 fixture() {
-  local dir=$scratch/$1
+  local dir=$scratch/$1 settings=${2:-}
   mkdir -p "$dir/modules/typescript" "$dir/modules/probe"
   cp -r "$here/workspace/." "$dir/"
   git -C "$dir" init --quiet
@@ -18,7 +18,7 @@ fixture() {
     sed '/^name = /s/typescript/probe/' "$module/dagger-module.toml"
     printf '\n[[dependencies]]\nsource = "../typescript"\n'
   } >"$dir/modules/probe/dagger-module.toml"
-  printf '[modules.typescript]\nsource = "modules/typescript"\n\n[modules.probe]\nsource = "modules/probe"\n' >"$dir/dagger.toml"
+  printf '[modules.typescript]\nsource = "modules/typescript"\n%s\n[modules.probe]\nsource = "modules/probe"\n' "$settings" >"$dir/dagger.toml"
 }
 
 check_fixture() {
@@ -140,3 +140,50 @@ publishable_fails jsii_malformed 'exit code: 123'
 check_fixture opted_out
 edit opted_out packages/scripted/prepublish.js "process.exit(1)"
 publishable_passes opted_out
+
+base_layer() {
+  local name=$1 expected=$2
+  (cd "$scratch/$name" && dagger --progress=plain -vv call -y typescript base file --path /src/packages/app/generated.txt contents >"$scratch/$name.log" 2>&1)
+  echo "== $name: Typescript.base is $expected"
+  if grep -qE "^[0-9]+ +: Typescript\.base CACHED" "$scratch/$name.log"; then
+    [ "$expected" = cached ] || {
+      echo "Typescript.base was cached" >&2
+      return 1
+    }
+  else
+    [ "$expected" = rerun ] || {
+      echo "Typescript.base reran" >&2
+      return 1
+    }
+  fi
+}
+
+fails_with() {
+  local name=$1 message=$2 output
+  echo "== $name: fails with: $message"
+  if output=$(cd "$scratch/$name" && dagger check 2>&1); then
+    echo "expected failure" >&2
+    return 1
+  fi
+  grep -qF "$message" <<<"$output" || {
+    echo "$output" >&2
+    echo "missing: $message" >&2
+    return 1
+  }
+}
+
+exclude_docs=$'\n[modules.typescript.settings]\nexclude = ["docs/**"]\n'
+fixture excluded "$exclude_docs"
+mkdir -p "$scratch/excluded/docs"
+edit excluded docs/notes.md "initial"
+expects excluded packages/app/generated.txt 'HELLO FROM SOURCE'
+edit excluded docs/notes.md "changed-$run_id"
+base_layer excluded cached
+edit excluded packages/app/src/message.txt "changed-$run_id"
+base_layer excluded rerun
+
+fixture bad_exclude_abs $'\n[modules.typescript.settings]\nexclude = ["/foo"]\n'
+fails_with bad_exclude_abs "must be relative to the workspace root"
+
+fixture bad_exclude_parent $'\n[modules.typescript.settings]\nexclude = ["../foo"]\n'
+fails_with bad_exclude_parent "must be relative to the workspace root"
