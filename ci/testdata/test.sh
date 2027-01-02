@@ -3,6 +3,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 module=$(dirname "$here")
+modules=$(dirname "$module")
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
@@ -17,10 +18,11 @@ workspace() {
 fixture() {
   local dir settings=${3:-}
   dir=$(workspace "$1")
-  mkdir -p "$dir/ci-module"
+  mkdir -p "$dir/modules/ci" "$dir/modules/typescript"
   cp -r "$here/$2/." "$dir/"
-  cp "$module/main.dang" "$module/dagger-module.toml" "$dir/ci-module/"
-  printf '[modules.ci]\nsource = "ci-module"\n\n[modules.ci.settings]\n%s\n' "$settings" >"$dir/dagger.toml"
+  cp "$module/main.dang" "$module/dagger-module.toml" "$dir/modules/ci/"
+  cp "$modules/typescript/main.dang" "$modules/typescript/dagger-module.toml" "$dir/modules/typescript/"
+  printf '[modules.ci]\nsource = "modules/ci"\n\n[modules.ci.settings]\n%s\n' "$settings" >"$dir/dagger.toml"
   git -C "$dir" init --quiet -b main
   git -C "$dir" add -A
   (cd "$dir" && commit -m base)
@@ -178,8 +180,11 @@ generate unsorted-manifest ci/packages
 diff "$here/node/package.json" "$(workspace unsorted-manifest)/package.json"
 passes unsorted-manifest ci/packages/stale
 
-fixture image-without-git node 'baseImageAddress = "node:24-slim"'
-call_fails_with image-without-git snapshots "spawnSync git ENOENT"
+fixture slim-image node 'baseImageAddress = "node:24-slim"'
+calls slim-image fix
+unchanged slim-image
+calls slim-image snapshots
+unchanged slim-image
 
 fixture without-vitest projen
 calls without-vitest snapshots

@@ -13,13 +13,16 @@ type Ci {
   """
   pub baseImageAddress: String!
 
+  let ts: Typescript!
+
   new(
     ws: Workspace!,
     # renovate: datasource=docker
-    baseImageAddress: String! = "node:26",
+    baseImageAddress: String! = "node:26-slim",
   ) {
     self.source = ws.directory("/", exclude: installed)
     self.baseImageAddress = baseImageAddress
+    self.ts = typescript(ws: ws, baseImageAddress: baseImageAddress)
     self
   }
 
@@ -114,14 +117,8 @@ type Ci {
   ]
 
   """
-  What pnpm reads to resolve and install: the lock file, its settings, patches
-  and pnpmfiles, and every workspace manifest. The dependencies install from
-  these alone, and their build scripts run, in layers that a change to any
-  other file leaves cached. The workspace's own `prepare` and `postinstall`
-  scripts wait for the whole source: pnpm skips them when a second install has
-  nothing to do, so `pnpm rebuild --pending` runs them afterwards. The install
-  before it only brings directory dependencies, which these inputs hold just the
-  manifests of, up to date.
+  What pnpm reads to resolve the workspace without installing dependencies: the
+  lock file, its settings, patches and pnpmfiles, and every workspace manifest.
   """
   let installInputs: Directory! {
     source.filter(include: [
@@ -161,15 +158,10 @@ type Ci {
   }
 
   """
-  The workspace with its dependencies installed.
+  The workspace with its dependencies installed, from the typescript module.
   """
   let base: Container! {
-    manifests
-      .withExec(["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"])
-      .withExec(["pnpm", "rebuild"])
-      .withDirectory("/src", source)
-      .withExec(["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"])
-      .withExec(["pnpm", "rebuild", "--pending"])
+    ts.base
   }
 
   """
