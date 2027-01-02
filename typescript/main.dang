@@ -5,7 +5,8 @@ Checks for pnpm workspaces: every TypeScript project reference, built with the
 """
 type Typescript {
   """
-  The workspace source, without what installing and building create.
+  The workspace source, without excluded paths or what installing and building
+  create.
   """
   pub source: Directory!
 
@@ -26,17 +27,30 @@ type Typescript {
   """
   pub prepublish: Boolean!
 
+  """
+  Workspace paths to exclude from the mounted source, as globs relative to the
+  workspace root, so changes elsewhere leave checks cached.
+  """
+  pub exclude: [String!]!
+
   new(
     ws: Workspace!,
     # renovate: datasource=docker
     baseImageAddress: String! = "node:26-slim",
     projects: [String!]! = ["."],
     prepublish: Boolean! = false,
+    exclude: [String!]! = [],
   ) {
-    self.source = ws.directory("/", exclude: installed)
+    exclude.each { path =>
+      if (path.hasPrefix("/") or path.split("/").contains("..")) {
+        raise "exclude " + path + " must be relative to the workspace root, with no .. segment."
+      }
+    }
+    self.source = ws.directory("/", exclude: installed + exclude)
     self.baseImageAddress = baseImageAddress
     self.projects = projects
     self.prepublish = prepublish
+    self.exclude = exclude
     self
   }
 
