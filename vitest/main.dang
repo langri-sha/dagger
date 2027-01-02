@@ -15,6 +15,12 @@ type Vitest {
   pub filters: [String!]!
 
   """
+  Workspace paths to exclude from the mounted source, as globs relative to the
+  workspace root, so changes elsewhere leave the install and tests cached.
+  """
+  pub exclude: [String!]!
+
+  """
   The workspace with its dependencies installed, from the typescript module.
   The whole source is there before `pnpm install`, so `prepare` scripts can
   generate the files the tests import.
@@ -27,10 +33,12 @@ type Vitest {
     baseImageAddress: String! = "node:26-slim",
     projects: [String!]! = [],
     filters: [String!]! = [],
+    exclude: [String!]! = [],
   ) {
     self.projects = projects
     self.filters = filters
-    self.installed = typescript(ws: ws, baseImageAddress: baseImageAddress).base
+    self.exclude = exclude
+    self.installed = typescript(ws: ws, baseImageAddress: baseImageAddress, exclude: exclude).base
     self
   }
 
